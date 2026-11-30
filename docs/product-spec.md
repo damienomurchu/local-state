@@ -186,7 +186,7 @@ A project must contain a stable identifier, name, colour, archive state, manual 
 
 Each project must support an ordered list of context fields. Every context field contains a user-defined label and value. Different projects may use different labels and different numbers of fields.
 
-Values that are valid web links should be presented as links. Daybook must not fetch remote content to preview them.
+Values explicitly entered as `https:` or `http:` web links should be presented as links and opened using safe external-navigation behaviour. Other URL schemes must remain plain text. Daybook must not fetch remote content to preview them.
 
 ### PROJ-03 — Project lifecycle
 
@@ -339,4 +339,3 @@ These details should be finalized during interaction design without changing the
 - Whether appearance has a manual override in addition to following macOS
 - How archived records are browsed and restored within the single-overview constraint
 - Exact undo duration and presentation for side effects such as removing a priority
-

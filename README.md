@@ -11,6 +11,7 @@ The project is currently in the specification and architecture stage. No applica
 - Fully functional offline
 - Browser-managed local persistence
 - No account, backend, cloud sync, telemetry, or collaboration
+- Browser-native implementation with zero third-party runtime dependencies by default
 - One dense overview rather than separate application pages
 
 ## Documentation
@@ -21,4 +22,3 @@ The project is currently in the specification and architecture stage. No applica
 - [Reference material](docs/reference/) — the original goals and conceptual dashboard mockup
 
 When documents disagree, the product specification is authoritative about behaviour. Accepted architecture decision records are authoritative about their technical decisions.
-
