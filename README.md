@@ -2,7 +2,7 @@
 
 Daybook is a private, offline working-memory dashboard for one person on one Mac. It brings manually curated tasks, priorities, asks and follow-ups, project context, a scratch pad, and a focus timer into one calm, keyboard-friendly overview.
 
-The project is currently in the specification and architecture stage. No application has been implemented yet.
+The dependency-free baseline application is implemented. It stores its complete state locally in IndexedDB and can be installed for offline use by a supporting browser.
 
 ## Product constraints
 
@@ -13,6 +13,21 @@ The project is currently in the specification and architecture stage. No applica
 - No account, backend, cloud sync, telemetry, or collaboration
 - Browser-native implementation with zero third-party runtime dependencies by default
 - One dense overview rather than separate application pages
+
+## Run locally
+
+Daybook requires no package installation or build step.
+
+```sh
+npm start
+```
+
+Open `http://127.0.0.1:4173/`. Run the zero-dependency checks with:
+
+```sh
+npm test
+npm run check
+```
 
 ## Documentation
 

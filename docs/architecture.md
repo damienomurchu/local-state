@@ -18,7 +18,7 @@ This document describes how Daybook should satisfy the behaviour in `product-spe
 
 ## 2. System context
 
-Daybook is a client-only application composed of local static assets written as HTML, CSS, and TypeScript compiled to native browser modules. It uses a browser-managed local database.
+Daybook is a client-only application composed of local static assets written as HTML, CSS, and browser-native JavaScript modules. It uses a browser-managed local database and requires no compilation or bundling step.
 
 ```text
 ┌──────────────┐       uses       ┌─────────────────────────────┐
@@ -210,7 +210,6 @@ Requirement IDs from `product-spec.md` should be referenced in test names or tes
 
 The following should be decided before implementation and recorded as ADRs if consequential:
 
-- Whether a build step beyond the TypeScript compiler is necessary
 - PWA/browser installation and update strategy
 - Exact unit, integration, and browser-test toolchain
 - Exact production Content Security Policy after installation testing

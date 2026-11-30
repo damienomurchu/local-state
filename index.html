@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#f7f6f3" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#17181c" media="(prefers-color-scheme: dark)" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'; worker-src 'self'"
+    />
+    <title>Daybook</title>
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="icon" href="icon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="styles.css" />
+    <script type="module" src="src/app.js"></script>
+  </head>
+  <body>
+    <div class="app-shell">
+      <aside class="sidebar" aria-label="Daybook navigation">
+        <div class="brand">
+          <img src="icon.svg" alt="" width="38" height="38" />
+          <div><strong>Daybook</strong><span>Your working memory</span></div>
+        </div>
+
+        <nav>
+          <button class="nav-item is-active" type="button" data-focus="overview"><span aria-hidden="true">⌂</span>Overview</button>
+          <button class="nav-item" type="button" data-focus="tasks"><span aria-hidden="true">✓</span>Tasks</button>
+          <button class="nav-item" type="button" data-focus="actions"><span aria-hidden="true">○</span>Actions &amp; follow-ups</button>
+          <button class="nav-item" type="button" data-focus="projects"><span aria-hidden="true">□</span>Projects</button>
+          <button class="nav-item" type="button" data-focus="notes"><span aria-hidden="true">≡</span>Scratch notes</button>
+        </nav>
+
+        <section class="sidebar-projects" aria-labelledby="pinned-projects-heading">
+          <div class="eyebrow" id="pinned-projects-heading">Projects</div>
+          <div id="sidebar-project-list"></div>
+        </section>
+
+        <div class="sidebar-footer">
+          <div><span class="status-dot"></span>Saved on this device</div>
+          <span>Local storage · No cloud sync</span>
+        </div>
+      </aside>
+
+      <main id="overview" tabindex="-1">
+        <header class="topbar">
+          <div>
+            <h1 id="greeting">Good morning</h1>
+            <p id="today-label"></p>
+          </div>
+          <div class="topbar-actions">
+            <button class="button ghost" id="open-settings" type="button">Settings</button>
+            <button class="button primary" id="open-capture" type="button"><span aria-hidden="true">＋</span>Quick capture</button>
+          </div>
+        </header>
+
+        <button class="capture-bar" id="open-capture-bar" type="button">
+          <span aria-hidden="true">＋</span>
+          <span>Get it out of your head… add a task, note, or follow-up</span>
+          <kbd>⌘ K</kbd>
+        </button>
+
+        <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
+
+        <div class="dashboard-grid">
+          <section class="panel priorities-panel" data-section="priorities" aria-labelledby="priorities-heading">
+            <div class="panel-heading">
+              <h2 id="priorities-heading">Top priorities</h2>
+              <span class="badge" id="priority-count">0 of 3</span>
+            </div>
+            <div id="priority-list" class="item-list empty-aware"></div>
+          </section>
+
+          <section class="panel timer-panel" data-section="timer" aria-labelledby="timer-heading">
+            <div class="panel-heading">
+              <h2 id="timer-heading">Focus timer</h2>
+              <div class="segmented" aria-label="Timer mode">
+                <button type="button" data-timer-mode="down">Countdown</button>
+                <button type="button" data-timer-mode="up">Count up</button>
+              </div>
+            </div>
+            <label class="sr-only" for="timer-label">Timer label</label>
+            <input id="timer-label" class="timer-label" maxlength="120" placeholder="What are you focusing on?" />
+            <div id="timer-display" class="timer-display" aria-live="off">25:00</div>
+            <div class="timer-duration" id="timer-duration-wrap">
+              <label for="timer-minutes">Minutes</label>
+              <input id="timer-minutes" type="number" min="1" max="480" value="25" />
+            </div>
+            <div class="timer-controls">
+              <button class="button primary" id="timer-toggle" type="button">Start</button>
+              <button class="button" id="timer-stop" type="button">Stop</button>
+              <button class="icon-button" id="timer-reset" type="button" aria-label="Reset timer">↻</button>
+            </div>
+          </section>
+
+          <section class="panel tasks-panel" data-section="tasks" aria-labelledby="tasks-heading">
+            <div class="panel-heading task-heading">
+              <h2 id="tasks-heading">Tasks</h2>
+              <div id="bucket-tabs" class="tabs" role="tablist" aria-label="Task bucket"></div>
+              <button class="text-button" type="button" data-add="task">＋ Add</button>
+            </div>
+            <div id="task-list" class="item-list empty-aware"></div>
+          </section>
+
+          <section class="panel actions-panel" data-section="actions" aria-labelledby="actions-heading">
+            <div class="panel-heading">
+              <h2 id="actions-heading">Actions &amp; follow-ups</h2>
+              <button class="text-button" type="button" data-add="action">＋ Add</button>
+            </div>
+            <div class="eyebrow">Assigned to me</div>
+            <div id="assigned-list" class="item-list compact empty-aware"></div>
+            <div class="section-rule"></div>
+            <div class="eyebrow">Waiting on</div>
+            <div id="waiting-list" class="item-list compact empty-aware"></div>
+          </section>
+
+          <section class="panel projects-panel" data-section="projects" aria-labelledby="projects-heading">
+            <div class="panel-heading">
+              <h2 id="projects-heading">Project context</h2>
+              <button class="text-button" id="manage-projects" type="button">Manage</button>
+            </div>
+            <div id="project-tabs" class="tabs" role="tablist" aria-label="Active project"></div>
+            <div id="project-detail" class="project-detail empty-aware"></div>
+          </section>
+
+          <section class="panel notes-panel" data-section="notes" aria-labelledby="notes-heading">
+            <div class="panel-heading">
+              <h2 id="notes-heading">Scratch notes</h2>
+              <span class="muted" id="notes-status">Autosaved</span>
+            </div>
+            <label class="sr-only" for="scratch-pad">Scratch notes</label>
+            <textarea id="scratch-pad" maxlength="50000" placeholder="Keep temporary notes here…"></textarea>
+          </section>
+        </div>
+      </main>
+    </div>
+
+    <dialog id="capture-dialog" aria-labelledby="capture-title">
+      <form method="dialog" id="capture-form" class="dialog-form">
+        <div class="dialog-heading">
+          <div><div class="eyebrow">Quick capture</div><h2 id="capture-title">Add to Daybook</h2></div>
+          <button class="icon-button" value="cancel" aria-label="Close">×</button>
+        </div>
+        <label for="capture-text">What do you want to remember?</label>
+        <textarea id="capture-text" maxlength="2000" required placeholder="Try: Review launch plan !tomorrow"></textarea>
+        <div class="form-grid">
+          <label>Type<select id="capture-type"><option value="task">Task</option><option value="assigned">Assigned to me</option><option value="waiting">Waiting on</option><option value="note">Scratch note</option></select></label>
+          <label id="capture-bucket-label">Bucket<select id="capture-bucket"></select></label>
+          <label id="capture-person-label" hidden>Person or source<input id="capture-person" maxlength="120" /></label>
+          <label id="capture-date-label" hidden>Follow-up date<input id="capture-date" type="date" /></label>
+        </div>
+        <p class="hint" id="capture-interpretation">Creates a task in Today.</p>
+        <div class="dialog-actions"><button class="button" value="cancel">Cancel</button><button class="button primary" id="save-capture" value="default">Save</button></div>
+      </form>
+    </dialog>
+
+    <dialog id="project-dialog" aria-labelledby="project-dialog-title">
+      <form method="dialog" id="project-form" class="dialog-form">
+        <div class="dialog-heading"><div><div class="eyebrow">Project context</div><h2 id="project-dialog-title">Add project</h2></div><button class="icon-button" value="cancel" aria-label="Close">×</button></div>
+        <input id="project-id" type="hidden" />
+        <div class="form-grid">
+          <label>Name<input id="project-name" required maxlength="120" /></label>
+          <label>Colour<input id="project-color" type="color" value="#5b57d9" /></label>
+        </div>
+        <label>Summary<textarea id="project-summary" maxlength="1000"></textarea></label>
+        <div class="panel-heading"><strong>Context fields</strong><button class="text-button" id="add-context-field" type="button">＋ Add field</button></div>
+        <div id="context-fields"></div>
+        <div class="dialog-actions"><button class="button" value="cancel">Cancel</button><button class="button primary" value="default">Save project</button></div>
+      </form>
+    </dialog>
+
+    <dialog id="settings-dialog" aria-labelledby="settings-title">
+      <form method="dialog" class="dialog-form">
+        <div class="dialog-heading"><div><div class="eyebrow">Daybook</div><h2 id="settings-title">Data &amp; archives</h2></div><button class="icon-button" value="cancel" aria-label="Close">×</button></div>
+        <div class="settings-actions">
+          <button class="button" id="export-data" type="button">Export backup</button>
+          <label class="button file-button">Import backup<input id="import-data" type="file" accept="application/json,.json" /></label>
+          <button class="button danger" id="delete-data" type="button">Delete all data</button>
+        </div>
+        <p class="hint">Backups are unencrypted JSON files. Import replaces the current Daybook after confirmation.</p>
+        <div class="section-rule"></div>
+        <h3>Archived items</h3>
+        <div id="archive-list" class="archive-list empty-aware"></div>
+        <div class="dialog-actions"><button class="button primary" value="cancel">Done</button></div>
+      </form>
+    </dialog>
+  </body>
+</html>

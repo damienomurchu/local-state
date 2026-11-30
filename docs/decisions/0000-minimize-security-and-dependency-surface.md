@@ -1,6 +1,6 @@
 # 0000 — Minimize the security and dependency surface
 
-Status: Accepted  
+Status: Accepted; implementation language amended by ADR 0003
 Date: 2026-11-30
 
 ## Context
@@ -11,7 +11,7 @@ Daybook is a personal, offline application for one user on one Mac. Its function
 
 Daybook will favor the smallest browser-native implementation that satisfies the product specification:
 
-- Plain HTML, CSS, and TypeScript compiled to native browser modules
+- Plain HTML, CSS, and browser-native modules
 - No backend, account, telemetry, synchronization, Electron, Tauri, or runtime network dependency
 - Zero third-party runtime dependencies by default; any exception requires a separate accepted decision
 - One versioned application-state document stored atomically in IndexedDB
