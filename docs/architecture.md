@@ -3,7 +3,7 @@
 Status: Initial architecture baseline  
 Last updated: 2026-11-30
 
-This document describes how Daybook should satisfy the behaviour in `product-spec.md`. It intentionally leaves replaceable implementation choices open until the first implementation plan is prepared.
+This document describes how Daybook should satisfy the behaviour in `product-spec.md`. It is governed by accepted records in `docs/decisions/`, particularly ADR 0000.
 
 ## 1. Architectural drivers
 
@@ -14,10 +14,11 @@ This document describes how Daybook should satisfy the behaviour in `product-spe
 - Capture and routine manipulation must be responsive and keyboard-friendly.
 - Persisted schemas and exported backups must evolve without silently losing data.
 - A timer must recover from wall-clock changes in application availability.
+- The implementation must remain browser-native, auditable, and free of third-party runtime dependencies by default.
 
 ## 2. System context
 
-Daybook is a client-only application composed of static application assets and a browser-managed local database.
+Daybook is a client-only application composed of local static assets written as HTML, CSS, and TypeScript compiled to native browser modules. It uses a browser-managed local database.
 
 ```text
 ┌──────────────┐       uses       ┌─────────────────────────────┐
@@ -51,37 +52,40 @@ Defines task, priority, action, project, scratch-pad, and timer behaviour indepe
 
 ### Persistence
 
-Provides versioned repositories over IndexedDB, transactions for multi-record changes, migration execution, backup serialization, and restore validation.
+Loads and atomically saves one versioned application-state document in IndexedDB. It also performs migrations, backup serialization, and restore validation. UI components must not access IndexedDB directly.
 
 ## 4. Persistence model
 
-IndexedDB is the primary datastore. The initial implementation should use separate logical stores or equivalent repository boundaries for:
+IndexedDB is the primary datastore. It contains one record holding one versioned application-state document with, at minimum:
 
-- `tasks`
-- `actions`
-- `projects`
-- `settings`
-- `scratchPad`
-- `timerState`
+- Schema version
+- Tasks and their priority positions
+- Actions
+- Projects
+- Settings
+- Scratch-pad text
+- Active timer state
 
-Priority position may be stored on the referenced task or in a small ordered settings record. Whichever representation is chosen must update atomically with task moves, completion, and archival.
+The state document is loaded into memory when Daybook starts. Each successful domain command produces a valid new state and saves the complete document atomically. The expected dataset is small enough that whole-document persistence is preferred over multiple stores, repositories, or cross-store transactions.
 
 All user-created entities use stable generated identifiers and include creation/update metadata. Dates used as calendar values should use an unambiguous local-date representation (`YYYY-MM-DD`); event instants should be stored as ISO 8601 timestamps.
 
-Every database schema has an integer version. Opening the database applies required migrations in order. Failed migrations must not leave a partially upgraded schema.
+Every persisted state document has an integer schema version. Loading an older supported document applies pure, ordered migrations before it becomes active. The migrated document is validated and then saved atomically. A failed migration must leave the previously persisted document unchanged.
 
 ## 5. State consistency
 
-IndexedDB is the durable source of truth. In-memory state is a working projection used to render and interact efficiently.
+IndexedDB is the durable source of truth. The in-memory state document is the working copy used to render and interact efficiently.
 
-Commands that affect multiple views must commit their durable changes as one transaction before reporting success. Examples include:
+Commands that affect multiple views must produce one internally consistent state document and persist it atomically before reporting success. Examples include:
 
 - Moving a priority task out of Today and clearing its priority position
 - Archiving a task and removing its priority designation
 - Reordering several tasks within a bucket
-- Replacing the database during a confirmed restore
+- Replacing the state document during a confirmed restore
 
-Optimistic UI updates may be used, but a failed write must be surfaced and reconciled without silently losing the user's visible input.
+Optimistic UI updates may be used, but a failed write must be surfaced and reconciled without silently losing the user's visible input. Scratch-pad persistence should be debounced to avoid a write on every keystroke.
+
+Version one supports one active Daybook instance. Concurrent-window synchronization and conflict resolution are out of scope.
 
 ## 6. Timer recovery
 
@@ -115,7 +119,7 @@ An export is a UTF-8 JSON document containing:
 
 - Product identifier
 - Export-format version
-- Database-schema version
+- State-schema version
 - Export timestamp
 - All persisted user records and settings required to reconstruct the database
 
@@ -125,14 +129,16 @@ Restore occurs in phases:
 2. Parse and validate product identity, versions, and record shapes.
 3. Migrate the import in memory if a supported older format requires it.
 4. Show the user what will be replaced and require confirmation.
-5. Replace the durable data atomically where IndexedDB permits, or use a staged database/store swap that preserves the old data on failure.
+5. Save the validated replacement state document atomically, preserving the existing document if the write fails.
 6. Reload application state from the restored database.
 
 Unsupported, invalid, or partially readable files must not mutate existing data.
 
 ## 9. Offline application delivery
 
-All application code, fonts, icons, and essential assets must be packaged locally or cached for offline use. Runtime rendering must not require CDN assets, remote fonts, or network APIs.
+All application code, fonts, icons, and essential assets must be packaged locally or cached for offline use. Runtime rendering must not require CDN assets, remote fonts, remote images, or network APIs.
+
+A service worker may be added only if testing proves it necessary for reliable installed offline use. If required, it must cache only versioned application assets, perform no background synchronization, intercept no unrelated external requests, and delete obsolete caches during activation.
 
 The exact installation approach remains an implementation decision. Candidates include an installable browser application/PWA or a macOS browser-created web app. The selected approach must be verified for:
 
@@ -149,13 +155,27 @@ Daybook does not handle data classified as confidential by the user, but should 
 - No telemetry or remote error reporting
 - No remote previews for project links
 - No dynamic execution of imported backup content
-- Render user-entered content as text, not trusted HTML
-- Validate imported structures and bound unreasonable record sizes where needed for stability
+- Render all user-entered and imported content as plain text, never as HTML or Markdown
+- Do not use user-controlled content with `innerHTML`, dynamic functions, or other executable sinks
+- Allow only explicitly approved external-link schemes and use safe external-navigation behaviour
+- Validate every imported value and bound file size, record counts, and text lengths before mutating state
+- Construct a fresh state document from validated primitive values rather than merging imported objects into live state
+- Apply a restrictive production Content Security Policy that blocks unneeded connections, inline executable content, frames, objects, and remote assets
 - Make destructive reset and restore actions deliberate
 
 Exported backup files are outside browser storage and become the user's responsibility once downloaded.
 
-## 11. Testing strategy
+Application-level encryption is out of scope. Daybook relies on the macOS account, browser profile, and device-level disk protection; exported JSON backups are unencrypted plain text.
+
+## 11. Dependency policy
+
+Daybook has zero third-party runtime dependencies by default. Standard browser APIs provide persistence, identifiers, dates, file selection and download, keyboard events, themes, and timer primitives. Adding a runtime dependency requires a separate accepted architecture decision.
+
+Development dependencies must be few, pinned through the committed lockfile, and justified by a material correctness or verification benefit. The initial implementation should avoid dependencies for state management, routing, dates, IndexedDB, icons, capture parsing, Markdown, rich text, drag and drop, CSS frameworks, component libraries, dialogs, toasts, or animation.
+
+The application should use ordinary browser controls and semantics where adequate. Capture parsing remains a small pure parser, and any priority-removal undo is a narrow transient inverse action rather than a generalized history system.
+
+## 12. Testing strategy
 
 ### Unit tests
 
@@ -168,11 +188,12 @@ Exported backup files are outside browser storage and become the user's responsi
 
 ### Persistence integration tests
 
-- Repository CRUD and ordering
-- Transaction rollback on failure
-- Database upgrades from every supported schema
+- Whole-state load and atomic save
+- Persistence failure leaves the previous state intact
+- State migrations from every supported schema version
 - Export/restore round trips
 - Invalid restore leaves existing data unchanged
+- Import size and shape limits
 
 ### UI tests
 
@@ -185,16 +206,14 @@ Exported backup files are outside browser storage and become the user's responsi
 
 Requirement IDs from `product-spec.md` should be referenced in test names or test metadata where practical.
 
-## 12. Undecided implementation choices
+## 13. Undecided implementation choices
 
 The following should be decided before implementation and recorded as ADRs if consequential:
 
-- Frontend framework and build tooling
-- IndexedDB access library versus a thin in-house adapter
+- Whether a build step beyond the TypeScript compiler is necessary
 - PWA/browser installation and update strategy
-- State-management approach
 - Exact unit, integration, and browser-test toolchain
-- Whether undo uses an in-memory inverse command, delayed commit, or persisted operation record
+- Exact production Content Security Policy after installation testing
+- Exact import limits for file size, record counts, and field lengths
 
 These choices must preserve the layer boundaries and product invariants above.
-
