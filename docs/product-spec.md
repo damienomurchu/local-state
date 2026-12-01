@@ -87,6 +87,8 @@ The overview must contain access to:
 - Scratch pad
 - Backup import and export
 
+On wide windows, one continuous right panel must run from the top of the overview to the bottom. It must contain only the focus timer at the top and the scratch pad below it. The scratch pad must fill the available space below the timer. On narrower windows, the panel follows the main dashboard sections, with the timer still above the scratch pad.
+
 ### UI-02 — Input methods
 
 All routine operations must be usable with a pointer. Frequent operations must also be keyboard-accessible.

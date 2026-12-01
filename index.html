@@ -16,124 +16,101 @@
     <script type="module" src="src/app.js"></script>
   </head>
   <body>
-    <div class="app-shell">
-      <aside class="sidebar" aria-label="Local State navigation">
-        <div class="brand">
-          <img src="icon.svg" alt="" width="38" height="38" />
-          <div><strong>Local State</strong><span>Your Working Memory</span></div>
+    <main class="dashboard-grid">
+      <div class="dashboard-column">
+        <div>
+          <header class="topbar">
+            <div>
+              <h1 id="greeting">Good morning</h1>
+              <p id="today-label"></p>
+            </div>
+            <div class="topbar-actions">
+              <button class="button ghost" id="open-settings" type="button">Settings</button>
+              <button class="button primary" id="open-capture" type="button"><span aria-hidden="true">＋</span>Quick capture</button>
+            </div>
+          </header>
+
+          <button class="capture-bar" id="open-capture-bar" type="button">
+            <span aria-hidden="true">＋</span>
+            <span>Get it out of your head… add a task, note, or follow-up</span>
+            <kbd>⌘ K</kbd>
+          </button>
         </div>
 
-        <nav>
-          <button class="nav-item is-active" type="button" data-focus="overview"><span aria-hidden="true">⌂</span>Overview</button>
-          <button class="nav-item" type="button" data-focus="tasks"><span aria-hidden="true">✓</span>Tasks</button>
-          <button class="nav-item" type="button" data-focus="actions"><span aria-hidden="true">○</span>Actions &amp; follow-ups</button>
-          <button class="nav-item" type="button" data-focus="projects"><span aria-hidden="true">□</span>Projects</button>
-          <button class="nav-item" type="button" data-focus="notes"><span aria-hidden="true">≡</span>Scratch notes</button>
-        </nav>
-
-        <section class="sidebar-projects" aria-labelledby="pinned-projects-heading">
-          <div class="eyebrow" id="pinned-projects-heading">Projects</div>
-          <div id="sidebar-project-list"></div>
+        <section class="panel priorities-panel" aria-labelledby="priorities-heading">
+          <div class="panel-heading">
+            <h2 id="priorities-heading">Top priorities</h2>
+            <span class="badge" id="priority-count">0 of 3</span>
+          </div>
+          <div id="priority-list" class="item-list empty-aware"></div>
         </section>
 
-        <div class="sidebar-footer">
-          <div><span class="status-dot"></span>Saved on this device</div>
-          <span>Local storage · No cloud sync</span>
-        </div>
+        <section class="panel tasks-panel" aria-labelledby="tasks-heading">
+          <div class="panel-heading task-heading">
+            <h2 id="tasks-heading">Tasks</h2>
+            <div id="bucket-tabs" class="tabs" role="tablist" aria-label="Task bucket"></div>
+            <button class="text-button" type="button" data-add="task">＋ Add</button>
+          </div>
+          <div id="task-list" class="item-list empty-aware"></div>
+        </section>
+
+        <section class="panel actions-panel" aria-labelledby="actions-heading">
+          <div class="panel-heading">
+            <h2 id="actions-heading">Actions &amp; follow-ups</h2>
+            <button class="text-button" type="button" data-add="action">＋ Add</button>
+          </div>
+          <div class="eyebrow">Assigned to me</div>
+          <div id="assigned-list" class="item-list compact empty-aware"></div>
+          <div class="section-rule"></div>
+          <div class="eyebrow">Waiting on</div>
+          <div id="waiting-list" class="item-list compact empty-aware"></div>
+        </section>
+
+        <section class="panel projects-panel" aria-labelledby="projects-heading">
+          <div class="panel-heading">
+            <h2 id="projects-heading">Project context</h2>
+            <button class="text-button" id="manage-projects" type="button">Manage</button>
+          </div>
+          <div id="project-tabs" class="tabs" role="tablist" aria-label="Active project"></div>
+          <div id="project-detail" class="project-detail empty-aware"></div>
+        </section>
+      </div>
+
+      <aside class="panel focus-sidebar" aria-label="Focus and notes">
+        <section class="timer-panel" aria-labelledby="timer-heading">
+          <div class="panel-heading">
+            <h2 id="timer-heading">Focus timer</h2>
+            <div class="segmented" aria-label="Timer mode">
+              <button type="button" data-timer-mode="down">Countdown</button>
+              <button type="button" data-timer-mode="up">Count up</button>
+            </div>
+          </div>
+          <label class="sr-only" for="timer-label">Timer label</label>
+          <input id="timer-label" class="timer-label" maxlength="120" placeholder="What are you focusing on?" />
+          <div id="timer-display" class="timer-display" aria-live="off">25:00</div>
+          <div class="timer-duration" id="timer-duration-wrap">
+            <label for="timer-minutes">Minutes</label>
+            <input id="timer-minutes" type="number" min="1" max="480" value="25" />
+          </div>
+          <div class="timer-controls">
+            <button class="button primary" id="timer-toggle" type="button">Start</button>
+            <button class="button" id="timer-stop" type="button">Stop</button>
+            <button class="icon-button" id="timer-reset" type="button" aria-label="Reset timer">↻</button>
+          </div>
+        </section>
+
+        <section class="notes-panel" aria-labelledby="notes-heading">
+          <div class="panel-heading">
+            <h2 id="notes-heading">Scratch notes</h2>
+            <span class="muted" id="notes-status">Autosaved</span>
+          </div>
+          <label class="sr-only" for="scratch-pad">Scratch notes</label>
+          <textarea id="scratch-pad" maxlength="50000" placeholder="Keep temporary notes here…"></textarea>
+        </section>
       </aside>
 
-      <main id="overview" tabindex="-1">
-        <header class="topbar">
-          <div>
-            <h1 id="greeting">Good morning</h1>
-            <p id="today-label"></p>
-          </div>
-          <div class="topbar-actions">
-            <button class="button ghost" id="open-settings" type="button">Settings</button>
-            <button class="button primary" id="open-capture" type="button"><span aria-hidden="true">＋</span>Quick capture</button>
-          </div>
-        </header>
-
-        <button class="capture-bar" id="open-capture-bar" type="button">
-          <span aria-hidden="true">＋</span>
-          <span>Get it out of your head… add a task, note, or follow-up</span>
-          <kbd>⌘ K</kbd>
-        </button>
-
-        <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
-
-        <div class="dashboard-grid">
-          <section class="panel priorities-panel" data-section="priorities" aria-labelledby="priorities-heading">
-            <div class="panel-heading">
-              <h2 id="priorities-heading">Top priorities</h2>
-              <span class="badge" id="priority-count">0 of 3</span>
-            </div>
-            <div id="priority-list" class="item-list empty-aware"></div>
-          </section>
-
-          <section class="panel timer-panel" data-section="timer" aria-labelledby="timer-heading">
-            <div class="panel-heading">
-              <h2 id="timer-heading">Focus timer</h2>
-              <div class="segmented" aria-label="Timer mode">
-                <button type="button" data-timer-mode="down">Countdown</button>
-                <button type="button" data-timer-mode="up">Count up</button>
-              </div>
-            </div>
-            <label class="sr-only" for="timer-label">Timer label</label>
-            <input id="timer-label" class="timer-label" maxlength="120" placeholder="What are you focusing on?" />
-            <div id="timer-display" class="timer-display" aria-live="off">25:00</div>
-            <div class="timer-duration" id="timer-duration-wrap">
-              <label for="timer-minutes">Minutes</label>
-              <input id="timer-minutes" type="number" min="1" max="480" value="25" />
-            </div>
-            <div class="timer-controls">
-              <button class="button primary" id="timer-toggle" type="button">Start</button>
-              <button class="button" id="timer-stop" type="button">Stop</button>
-              <button class="icon-button" id="timer-reset" type="button" aria-label="Reset timer">↻</button>
-            </div>
-          </section>
-
-          <section class="panel tasks-panel" data-section="tasks" aria-labelledby="tasks-heading">
-            <div class="panel-heading task-heading">
-              <h2 id="tasks-heading">Tasks</h2>
-              <div id="bucket-tabs" class="tabs" role="tablist" aria-label="Task bucket"></div>
-              <button class="text-button" type="button" data-add="task">＋ Add</button>
-            </div>
-            <div id="task-list" class="item-list empty-aware"></div>
-          </section>
-
-          <section class="panel actions-panel" data-section="actions" aria-labelledby="actions-heading">
-            <div class="panel-heading">
-              <h2 id="actions-heading">Actions &amp; follow-ups</h2>
-              <button class="text-button" type="button" data-add="action">＋ Add</button>
-            </div>
-            <div class="eyebrow">Assigned to me</div>
-            <div id="assigned-list" class="item-list compact empty-aware"></div>
-            <div class="section-rule"></div>
-            <div class="eyebrow">Waiting on</div>
-            <div id="waiting-list" class="item-list compact empty-aware"></div>
-          </section>
-
-          <section class="panel projects-panel" data-section="projects" aria-labelledby="projects-heading">
-            <div class="panel-heading">
-              <h2 id="projects-heading">Project context</h2>
-              <button class="text-button" id="manage-projects" type="button">Manage</button>
-            </div>
-            <div id="project-tabs" class="tabs" role="tablist" aria-label="Active project"></div>
-            <div id="project-detail" class="project-detail empty-aware"></div>
-          </section>
-
-          <section class="panel notes-panel" data-section="notes" aria-labelledby="notes-heading">
-            <div class="panel-heading">
-              <h2 id="notes-heading">Scratch notes</h2>
-              <span class="muted" id="notes-status">Autosaved</span>
-            </div>
-            <label class="sr-only" for="scratch-pad">Scratch notes</label>
-            <textarea id="scratch-pad" maxlength="50000" placeholder="Keep temporary notes here…"></textarea>
-          </section>
-        </div>
-      </main>
-    </div>
+      <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
+    </main>
 
     <dialog id="capture-dialog" aria-labelledby="capture-title">
       <form method="dialog" id="capture-form" class="dialog-form">

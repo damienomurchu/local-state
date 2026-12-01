@@ -19,7 +19,7 @@ const elements = {
   priorityList: $("#priority-list"), priorityCount: $("#priority-count"),
   bucketTabs: $("#bucket-tabs"), taskList: $("#task-list"),
   assignedList: $("#assigned-list"), waitingList: $("#waiting-list"),
-  sidebarProjects: $("#sidebar-project-list"), projectTabs: $("#project-tabs"), projectDetail: $("#project-detail"),
+  projectTabs: $("#project-tabs"), projectDetail: $("#project-detail"),
   scratch: $("#scratch-pad"), notesStatus: $("#notes-status"),
   captureDialog: $("#capture-dialog"), captureForm: $("#capture-form"), captureText: $("#capture-text"),
   captureType: $("#capture-type"), captureBucket: $("#capture-bucket"), captureBucketLabel: $("#capture-bucket-label"),
@@ -87,12 +87,6 @@ function bindEvents() {
   $("#export-data").addEventListener("click", exportBackup);
   elements.importData.addEventListener("change", importBackup);
   $("#delete-data").addEventListener("click", resetAllData);
-
-  document.querySelectorAll(".nav-item").forEach((button) => button.addEventListener("click", () => {
-    const target = button.dataset.focus === "overview" ? $("#overview") : document.querySelector(`[data-section='${button.dataset.focus}']`);
-    target?.scrollIntoView({ behavior: "smooth", block: "center" });
-    target?.focus({ preventScroll: true });
-  }));
 
   document.addEventListener("keydown", (event) => {
     if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
@@ -204,15 +198,13 @@ function renderActionList(container, kind) {
 
 function renderProjects() {
   const projects = state.projects.filter((project) => !project.archived).sort((a, b) => a.position - b.position);
-  clear(elements.sidebarProjects); clear(elements.projectTabs); clear(elements.projectDetail);
+  clear(elements.projectTabs); clear(elements.projectDetail);
   if (!projects.length) {
-    empty(elements.sidebarProjects, "No active projects.");
     empty(elements.projectDetail, "Add a project to keep its essential context close.");
     return;
   }
   const selected = projects.find((project) => project.id === state.settings.selectedProjectId) ?? projects[0];
   for (const project of projects) {
-    const side = button(project.name, `Show ${project.name}`, "project-link"); side.prepend(colorDot(project.color)); side.addEventListener("click", () => selectProject(project.id)); elements.sidebarProjects.append(side);
     const tab = button(project.name, `Show ${project.name}`, "tab"); tab.setAttribute("role", "tab"); tab.setAttribute("aria-selected", String(project.id === selected.id)); if (project.id === selected.id) tab.classList.add("is-active"); tab.addEventListener("click", () => selectProject(project.id)); elements.projectTabs.append(tab);
   }
   if (selected.summary) elements.projectDetail.append(el("p", "project-summary", selected.summary));
@@ -482,7 +474,6 @@ function fatal(error) {
 function el(tag, className = "", text = "") { const node = document.createElement(tag); if (className) node.className = className; if (text) node.textContent = text; return node; }
 function button(text, label, className = "button") { const node = el("button", className, text); node.type = "button"; node.setAttribute("aria-label", label); return node; }
 function option(label, value) { const node = el("option", "", label); node.value = value; return node; }
-function colorDot(color) { const dot = el("span", "project-dot"); dot.style.backgroundColor = color; return dot; }
 function clear(node) { node.replaceChildren(); }
 function empty(node, text) { node.append(el("p", "empty-state", text)); }
 function messageOf(error) { return error instanceof Error ? error.message : "Something went wrong."; }
