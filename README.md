@@ -4,13 +4,13 @@
 
 Local State is a private, offline operational dashboard for one person on one Mac. The next design connects ordered tasks, projects, commitments, and task-bound focus sessions, with a scratchpad and a durable activity journal.
 
-The runnable app is still the earlier baseline. It has manually assigned task buckets, a separate Priorities card and Timer, and a 2×2 dashboard. It uses IndexedDB and can be installed for offline use in a supporting browser. The target design below has not yet been implemented.
+The runnable app is still the earlier baseline. It has manually assigned task buckets, a separate Priorities card and Timer, and a 2×2 dashboard. It uses IndexedDB and supports offline use after a browser with service workers has cached the app assets. The redesign is planned.
 
-## Product constraints
+## Target design constraints
 
 - Personal and single-user
 - macOS desktop only for version one
-- Fully functional offline
+- Offline operation once app assets are available locally
 - Browser-managed local persistence
 - No account, backend, cloud sync, telemetry, or collaboration
 - Browser-native implementation with zero third-party runtime dependencies by default
@@ -18,7 +18,7 @@ The runnable app is still the earlier baseline. It has manually assigned task bu
 
 ## Run locally
 
-Local State requires no package installation or build step.
+Use Node.js with npm and Python 3 to run the local commands. Local State requires no dependency installation or build step.
 
 ```sh
 npm start
