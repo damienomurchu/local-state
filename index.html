@@ -17,26 +17,26 @@
   </head>
   <body>
     <main class="dashboard-grid">
+      <div class="dashboard-intro">
+        <header class="topbar">
+          <div>
+            <h1 id="greeting">Good morning</h1>
+            <p id="today-label"></p>
+          </div>
+          <div class="topbar-actions">
+            <button class="button ghost" id="open-settings" type="button">Settings</button>
+            <button class="button primary" id="open-capture" type="button"><span aria-hidden="true">＋</span>Quick capture</button>
+          </div>
+        </header>
+
+        <button class="capture-bar" id="open-capture-bar" type="button">
+          <span aria-hidden="true">＋</span>
+          <span>Get it out of your head… add a task, note, or follow-up</span>
+          <kbd>⌘ K</kbd>
+        </button>
+      </div>
+
       <div class="dashboard-column">
-        <div>
-          <header class="topbar">
-            <div>
-              <h1 id="greeting">Good morning</h1>
-              <p id="today-label"></p>
-            </div>
-            <div class="topbar-actions">
-              <button class="button ghost" id="open-settings" type="button">Settings</button>
-              <button class="button primary" id="open-capture" type="button"><span aria-hidden="true">＋</span>Quick capture</button>
-            </div>
-          </header>
-
-          <button class="capture-bar" id="open-capture-bar" type="button">
-            <span aria-hidden="true">＋</span>
-            <span>Get it out of your head… add a task, note, or follow-up</span>
-            <kbd>⌘ K</kbd>
-          </button>
-        </div>
-
         <section class="panel projects-panel" aria-labelledby="projects-heading">
           <div class="panel-heading">
             <h2 id="projects-heading">Projects</h2>
