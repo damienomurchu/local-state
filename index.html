@@ -37,23 +37,36 @@
           </button>
         </div>
 
+        <section class="panel projects-panel" aria-labelledby="projects-heading">
+          <div class="panel-heading">
+            <h2 id="projects-heading">Projects</h2>
+            <button class="text-button" id="manage-projects" type="button">Manage</button>
+            <button class="tiny-button card-size-button" type="button" data-maximize aria-label="Maximize Projects" title="Maximize Projects">⛶</button>
+          </div>
+          <div id="project-tabs" class="tabs" role="tablist" aria-label="Active project"></div>
+          <div id="project-detail" class="project-detail empty-aware"></div>
+        </section>
+
         <section class="panel priorities-panel" aria-labelledby="priorities-heading">
           <div class="panel-heading">
-            <h2 id="priorities-heading">Top priorities</h2>
+            <h2 id="priorities-heading">Priorities</h2>
             <span class="badge" id="priority-count">0 of 3</span>
-            <button class="tiny-button card-size-button" type="button" data-maximize aria-label="Maximize Top priorities" title="Maximize Top priorities">⛶</button>
+            <button class="tiny-button card-size-button" type="button" data-maximize aria-label="Maximize Priorities" title="Maximize Priorities">⛶</button>
           </div>
           <div id="priority-list" class="item-list empty-aware"></div>
         </section>
 
-        <section class="panel projects-panel" aria-labelledby="projects-heading">
+        <section class="panel actions-panel" aria-labelledby="actions-heading">
           <div class="panel-heading">
-            <h2 id="projects-heading">Project context</h2>
-            <button class="text-button" id="manage-projects" type="button">Manage</button>
-            <button class="tiny-button card-size-button" type="button" data-maximize aria-label="Maximize Project context" title="Maximize Project context">⛶</button>
+            <h2 id="actions-heading">Actions/ Follow-Ups</h2>
+            <button class="text-button" type="button" data-add="action">＋ Add</button>
+            <button class="tiny-button card-size-button" type="button" data-maximize aria-label="Maximize Actions/ Follow-Ups" title="Maximize Actions/ Follow-Ups">⛶</button>
           </div>
-          <div id="project-tabs" class="tabs" role="tablist" aria-label="Active project"></div>
-          <div id="project-detail" class="project-detail empty-aware"></div>
+          <div class="eyebrow">Assigned to me</div>
+          <div id="assigned-list" class="item-list compact empty-aware"></div>
+          <div class="section-rule"></div>
+          <div class="eyebrow">Waiting on</div>
+          <div id="waiting-list" class="item-list compact empty-aware"></div>
         </section>
 
         <section class="panel tasks-panel" aria-labelledby="tasks-heading">
@@ -64,19 +77,6 @@
             <button class="tiny-button card-size-button" type="button" data-maximize aria-label="Maximize Tasks" title="Maximize Tasks">⛶</button>
           </div>
           <div id="task-list" class="item-list empty-aware"></div>
-        </section>
-
-        <section class="panel actions-panel" aria-labelledby="actions-heading">
-          <div class="panel-heading">
-            <h2 id="actions-heading">Actions &amp; follow-ups</h2>
-            <button class="text-button" type="button" data-add="action">＋ Add</button>
-            <button class="tiny-button card-size-button" type="button" data-maximize aria-label="Maximize Actions &amp; follow-ups" title="Maximize Actions &amp; follow-ups">⛶</button>
-          </div>
-          <div class="eyebrow">Assigned to me</div>
-          <div id="assigned-list" class="item-list compact empty-aware"></div>
-          <div class="section-rule"></div>
-          <div class="eyebrow">Waiting on</div>
-          <div id="waiting-list" class="item-list compact empty-aware"></div>
         </section>
       </div>
 
