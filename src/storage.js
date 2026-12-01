@@ -1,4 +1,4 @@
-import { createDefaultState, validateState } from "./model.js";
+import { createDefaultState, prepareStateForSave, validateState } from "./model.js";
 
 // Retained so existing installations keep their local data after the product rename.
 const DATABASE = "daybook";
@@ -18,14 +18,20 @@ export async function loadState() {
   const database = await openDatabase();
   try {
     const value = await requestResult(database.transaction(STORE, "readonly").objectStore(STORE).get(KEY));
-    return value === undefined ? createDefaultState() : validateState(value);
+    return decodeStoredState(value);
   } finally {
     database.close();
   }
 }
 
+export function decodeStoredState(value) {
+  // The redesign intentionally starts fresh when opening the old baseline state.
+  if (value === undefined || value?.schemaVersion === 1) return createDefaultState();
+  return validateState(value);
+}
+
 export async function saveState(state) {
-  const validated = validateState(state);
+  const validated = prepareStateForSave(state);
   const database = await openDatabase();
   try {
     const transaction = database.transaction(STORE, "readwrite");
@@ -34,15 +40,6 @@ export async function saveState(state) {
   } finally {
     database.close();
   }
-}
-
-export async function deleteState() {
-  return new Promise((resolve, reject) => {
-    const request = indexedDB.deleteDatabase(DATABASE);
-    request.onsuccess = () => resolve();
-    request.onerror = () => reject(request.error ?? new Error("Could not delete local data."));
-    request.onblocked = () => reject(new Error("Close other Local State windows before deleting data."));
-  });
 }
 
 function requestResult(request) {

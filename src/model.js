@@ -1,215 +1,242 @@
-export const SCHEMA_VERSION = 1;
-export const BUCKETS = ["today", "tomorrow", "week", "next", "unscheduled"];
-export const BUCKET_LABELS = {
-  today: "Today",
-  tomorrow: "Tomorrow",
-  week: "This week",
-  next: "Next week",
-  unscheduled: "Unscheduled",
+export const SCHEMA_VERSION = 2;
+export const BACKUP_BYTES = 64_000_000;
+export const BUCKETS = {
+  today: "Today", tomorrow: "Tomorrow", week: "This week",
+  next: "Next week", later: "Later", unscheduled: "Unscheduled",
 };
-
-const LIMITS = Object.freeze({
-  backupBytes: 2_000_000,
-  tasks: 10_000,
-  actions: 10_000,
-  projects: 1_000,
-  title: 500,
-  details: 2_000,
-  scratch: 50_000,
-  contextFields: 50,
-  contextValue: 2_000,
-});
 
 export function createDefaultState() {
   return {
-    schemaVersion: SCHEMA_VERSION,
-    tasks: [],
-    actions: [],
-    projects: [],
-    scratchPad: "",
-    timer: {
-      mode: "down",
-      status: "idle",
-      label: "",
-      durationMs: 25 * 60_000,
-      elapsedMs: 0,
-      startedAt: null,
-    },
-    settings: { selectedBucket: "today", selectedProjectId: null },
+    schemaVersion: SCHEMA_VERSION, projects: [], tasks: [], dependencies: [],
+    sessions: [], checkpoints: [], events: [], scratchPad: "",
   };
 }
 
-export function makeId() {
-  return crypto.randomUUID();
+export function localDate(at = new Date()) {
+  return [String(at.getFullYear()).padStart(4, "0"), at.getMonth() + 1, at.getDate()]
+    .map((part) => String(part).padStart(2, "0")).join("-");
 }
 
-export function nowIso() {
-  return new Date().toISOString();
+export function bucketFor(task, at = new Date()) {
+  const today = localDate(at);
+  if (!task.date || (task.date < today && task.type === "standard")) return "unscheduled";
+  if (task.date <= today) return "today";
+  const futureDay = (offset) => new Date(at.getFullYear(), at.getMonth(), at.getDate() + offset);
+  if (task.date === localDate(futureDay(1))) return "tomorrow";
+  const daysUntilSunday = (7 - at.getDay()) % 7;
+  if (task.date <= localDate(futureDay(daysUntilSunday))) return "week";
+  return task.date <= localDate(futureDay(daysUntilSunday + 7)) ? "next" : "later";
 }
 
-export function parseCapture(raw) {
-  const tokens = raw.trim().split(/\s+/u);
-  let type = "task";
-  let bucket = "today";
-  const kept = [];
-  for (const token of tokens) {
-    const lower = token.toLowerCase();
-    if (lower === "@assigned") type = "assigned";
-    else if (lower === "@waiting") type = "waiting";
-    else if (lower === "!today") bucket = "today";
-    else if (lower === "!tomorrow") bucket = "tomorrow";
-    else if (lower === "!week") bucket = "week";
-    else if (lower === "!next") bucket = "next";
-    else if (lower === "!unscheduled") bucket = "unscheduled";
-    else kept.push(token);
-  }
-  return { text: kept.join(" "), type, bucket };
+export function outstanding(task) {
+  return !task.archived && !task.completedAt && task.triage !== "dismissed";
 }
 
-export function timerElapsed(timer, at = Date.now()) {
-  const running = timer.status === "running" && timer.startedAt ? Math.max(0, at - Date.parse(timer.startedAt)) : 0;
-  return Math.max(0, timer.elapsedMs + running);
+export function orderedTasks(state, bucket, at) {
+  return state.tasks.filter((task) => outstanding(task) && task.triage === "accepted" && bucketFor(task, at) === bucket)
+    .sort((a, b) => a.position - b.position || a.id.localeCompare(b.id));
 }
 
-export function timerRemaining(timer, at = Date.now()) {
-  return Math.max(0, timer.durationMs - timerElapsed(timer, at));
+export function blockersFor(state, taskId) {
+  return state.dependencies.filter((dependency) => !dependency.resolvedAt && dependency.taskIds.includes(taskId));
 }
 
-export function validateState(value) {
-  const root = plainObject(value, "state");
-  exactKeys(root, ["schemaVersion", "tasks", "actions", "projects", "scratchPad", "timer", "settings"], "state");
-  integer(root.schemaVersion, "schemaVersion", 1, SCHEMA_VERSION);
-  const tasks = array(root.tasks, "tasks", LIMITS.tasks).map(validateTask);
-  const actions = array(root.actions, "actions", LIMITS.actions).map(validateAction);
-  const projects = array(root.projects, "projects", LIMITS.projects).map(validateProject);
-  uniqueIds([...tasks, ...actions, ...projects]);
-  const scratchPad = text(root.scratchPad, "scratchPad", LIMITS.scratch, true);
-  const timer = validateTimer(root.timer);
-  const settings = validateSettings(root.settings, projects);
-  return { schemaVersion: root.schemaVersion, tasks, actions, projects, scratchPad, timer, settings };
+export function activeSession(state) {
+  return state.sessions.find((session) => session.endedAt === null);
 }
 
-function validateTask(value, index) {
-  const item = plainObject(value, `tasks[${index}]`);
-  exactKeys(item, ["id", "title", "details", "bucket", "completedAt", "archived", "position", "priority", "createdAt", "updatedAt"], `tasks[${index}]`);
-  return {
-    id: id(item.id, `tasks[${index}].id`),
-    title: text(item.title, `tasks[${index}].title`, LIMITS.title),
-    details: text(item.details, `tasks[${index}].details`, LIMITS.details, true),
-    bucket: oneOf(item.bucket, BUCKETS, `tasks[${index}].bucket`),
-    completedAt: nullableIso(item.completedAt, `tasks[${index}].completedAt`),
-    archived: bool(item.archived, `tasks[${index}].archived`),
-    position: integer(item.position, `tasks[${index}].position`, 0, 1_000_000),
-    priority: nullableInteger(item.priority, `tasks[${index}].priority`, 0, 2),
-    createdAt: iso(item.createdAt, `tasks[${index}].createdAt`),
-    updatedAt: iso(item.updatedAt, `tasks[${index}].updatedAt`),
-  };
+export function execution(state, task) {
+  if (task.completedAt) return "Completed";
+  if (activeSession(state)?.taskId === task.id) return "Active";
+  return state.sessions.some((session) => session.taskId === task.id && session.review === task.review) ? "Suspended" : "";
 }
 
-function validateAction(value, index) {
-  const item = plainObject(value, `actions[${index}]`);
-  exactKeys(item, ["id", "kind", "description", "person", "followUpDate", "archived", "createdAt", "updatedAt"], `actions[${index}]`);
-  return {
-    id: id(item.id, `actions[${index}].id`),
-    kind: oneOf(item.kind, ["assigned", "waiting"], `actions[${index}].kind`),
-    description: text(item.description, `actions[${index}].description`, LIMITS.title),
-    person: text(item.person, `actions[${index}].person`, LIMITS.title, true),
-    followUpDate: nullableDate(item.followUpDate, `actions[${index}].followUpDate`),
-    archived: bool(item.archived, `actions[${index}].archived`),
-    createdAt: iso(item.createdAt, `actions[${index}].createdAt`),
-    updatedAt: iso(item.updatedAt, `actions[${index}].updatedAt`),
-  };
+export function elapsed(state, taskId, at = Date.now()) {
+  return state.sessions.reduce((total, session) => {
+    if (session.taskId !== taskId) return total;
+    return total + (session.durationMs ?? Math.max(0, at - Date.parse(session.startedAt)));
+  }, 0);
 }
 
-function validateProject(value, index) {
-  const item = plainObject(value, `projects[${index}]`);
-  exactKeys(item, ["id", "name", "color", "summary", "fields", "archived", "position", "createdAt", "updatedAt"], `projects[${index}]`);
-  const fields = array(item.fields, `projects[${index}].fields`, LIMITS.contextFields).map((field, fieldIndex) => {
-    const entry = plainObject(field, `projects[${index}].fields[${fieldIndex}]`);
-    exactKeys(entry, ["label", "value"], `projects[${index}].fields[${fieldIndex}]`);
-    return { label: text(entry.label, "field label", LIMITS.title), value: text(entry.value, "field value", LIMITS.contextValue, true) };
-  });
-  if (typeof item.color !== "string" || !/^#[0-9a-f]{6}$/iu.test(item.color)) throw new Error(`projects[${index}].color is invalid.`);
-  return {
-    id: id(item.id, `projects[${index}].id`),
-    name: text(item.name, `projects[${index}].name`, LIMITS.title),
-    color: item.color,
-    summary: text(item.summary, `projects[${index}].summary`, LIMITS.details, true),
-    fields,
-    archived: bool(item.archived, `projects[${index}].archived`),
-    position: integer(item.position, `projects[${index}].position`, 0, 1_000_000),
-    createdAt: iso(item.createdAt, `projects[${index}].createdAt`),
-    updatedAt: iso(item.updatedAt, `projects[${index}].updatedAt`),
-  };
-}
-
-function validateTimer(value) {
-  const timer = plainObject(value, "timer");
-  exactKeys(timer, ["mode", "status", "label", "durationMs", "elapsedMs", "startedAt"], "timer");
-  return {
-    mode: oneOf(timer.mode, ["up", "down"], "timer.mode"),
-    status: oneOf(timer.status, ["idle", "running", "paused"], "timer.status"),
-    label: text(timer.label, "timer.label", LIMITS.title, true),
-    durationMs: integer(timer.durationMs, "timer.durationMs", 60_000, 8 * 60 * 60_000),
-    elapsedMs: integer(timer.elapsedMs, "timer.elapsedMs", 0, 365 * 24 * 60 * 60_000),
-    startedAt: nullableIso(timer.startedAt, "timer.startedAt"),
-  };
-}
-
-function validateSettings(value, projects) {
-  const settings = plainObject(value, "settings");
-  exactKeys(settings, ["selectedBucket", "selectedProjectId"], "settings");
-  const selectedProjectId = settings.selectedProjectId === null ? null : id(settings.selectedProjectId, "settings.selectedProjectId");
-  return {
-    selectedBucket: oneOf(settings.selectedBucket, BUCKETS, "settings.selectedBucket"),
-    selectedProjectId: projects.some((project) => project.id === selectedProjectId && !project.archived) ? selectedProjectId : null,
-  };
-}
-
-export function createBackup(state) {
-  return {
-    product: "local-state",
-    formatVersion: 1,
-    exportedAt: nowIso(),
-    state: validateState(state),
-  };
-}
-
-export function parseBackup(raw) {
-  if (new TextEncoder().encode(raw).byteLength > LIMITS.backupBytes) throw new Error("Backup is larger than 2 MB.");
-  let value;
-  try { value = JSON.parse(raw); } catch { throw new Error("Backup is not valid JSON."); }
-  const backup = plainObject(value, "backup");
-  exactKeys(backup, ["product", "formatVersion", "exportedAt", "state"], "backup");
-  if (backup.product !== "local-state" && backup.product !== "daybook") throw new Error("This is not a Local State backup.");
-  integer(backup.formatVersion, "formatVersion", 1, 1);
-  iso(backup.exportedAt, "exportedAt");
-  return validateState(backup.state);
+export function latestCheckpoint(state, task) {
+  return state.checkpoints.findLast((checkpoint) => checkpoint.taskId === task.id && checkpoint.review === task.review);
 }
 
 export function safeWebUrl(value) {
   try {
     const url = new URL(value);
     return url.protocol === "https:" || url.protocol === "http:" ? url.href : null;
-  } catch { return null; }
+  } catch {
+    return null;
+  }
 }
 
-function plainObject(value, name) {
-  if (!value || typeof value !== "object" || Array.isArray(value) || Object.getPrototypeOf(value) !== Object.prototype) throw new Error(`${name} must be an object.`);
+function invalid(field) {
+  throw new Error(`Invalid or unsupported ${field}.`);
+}
+
+function record(value, fields, name) {
+  if (!value || Object.getPrototypeOf(value) !== Object.prototype ||
+      Object.keys(value).length !== Object.keys(fields).length) invalid(name);
+  return Object.fromEntries(Object.entries(fields).map(([key, check]) => [
+    key, check(Object.hasOwn(value, key) ? value[key] : undefined, `${name}.${key}`),
+  ]));
+}
+
+const text = (max, required = false) => (value, name) =>
+  typeof value === "string" && value.length <= max && (!required || value.trim()) ? value : invalid(name);
+const list = (max, check) => (value, name) =>
+  Array.isArray(value) && value.length <= max ? value.map((item) => check(item, name)) : invalid(name);
+const oneOf = (...values) => (value, name) => values.includes(value) ? value : invalid(name);
+const nullable = (check) => (value, name) => value === null ? null : check(value, name);
+const integer = (value, name) => Number.isSafeInteger(value) && value >= 0 ? value : invalid(name);
+const id = text(100, true);
+const title = text(500, true);
+const notes = text(4_000);
+const timestamp = (value, name) => typeof value === "string" &&
+  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/u.test(value) &&
+  Number.isFinite(Date.parse(value)) && new Date(value).toISOString() === value ? value : invalid(name);
+const date = (value, name) => {
+  if (typeof value !== "string") invalid(name);
+  timestamp(`${value}T00:00:00.000Z`, name);
   return value;
+};
+const link = (value, name) => typeof value === "string" && value.length <= 2_000 && safeWebUrl(value) ? value : invalid(name);
+const references = list(25, (value, name) => record(value, { label: title, url: link }, name));
+const lifecycle = { archived: oneOf(true, false), createdAt: timestamp, updatedAt: timestamp };
+const projectFields = { id, name: title, context: notes, references, ...lifecycle };
+const taskFields = {
+  id, projectId: id, title, context: notes, references, type: oneOf("standard", "follow-up"),
+  triage: oneOf("untriaged", "accepted", "dismissed"), date: nullable(date), dueDate: nullable(date),
+  position: integer, review: integer, completedAt: nullable(timestamp), reviewDependencyId: nullable(id), ...lifecycle,
+};
+const dependencyFields = {
+  id, title, owner: text(500), context: notes, references, taskIds: list(10_000, id),
+  expectedDate: nullable(date), resolvedAt: nullable(timestamp), resolution: notes,
+  createdAt: timestamp, updatedAt: timestamp,
+};
+const sessionFields = {
+  id, taskId: id, review: integer, startedAt: timestamp, endedAt: nullable(timestamp), durationMs: nullable(integer),
+  reason: oneOf(null, "suspended", "switched", "completed", "reviewed"),
+};
+const checkpointFields = {
+  id, taskId: id, sessionId: id, review: integer, at: timestamp,
+  progress: notes, nextAction: notes, context: notes, reason: notes,
+};
+const eventPayload = (value, name) => {
+  const encoded = text(2_000_000, true)(value, name);
+  let parsed;
+  try { parsed = JSON.parse(encoded); } catch { return invalid(name); }
+  if (!parsed || Object.getPrototypeOf(parsed) !== Object.prototype ||
+      Object.keys(parsed).length !== 2 || !Object.hasOwn(parsed, "before") || !Object.hasOwn(parsed, "after")) invalid(name);
+  validateEventValue(parsed.before, name);
+  validateEventValue(parsed.after, name);
+  return encoded;
+};
+
+function validateEventValue(value, name, depth = 0) {
+  if (value === null || typeof value === "boolean" ||
+      (typeof value === "number" && Number.isSafeInteger(value) && value >= 0) ||
+      (typeof value === "string" && value.length <= 4_000)) return;
+  if (depth >= 6) invalid(name);
+  if (Array.isArray(value) && value.length <= 10_000) {
+    for (const item of value) validateEventValue(item, name, depth + 1);
+    return;
+  }
+  if (value && Object.getPrototypeOf(value) === Object.prototype) {
+    const entries = Object.entries(value);
+    if (entries.length <= 25 && entries.every(([key]) => /^[a-zA-Z][a-zA-Z0-9]{0,40}$/u.test(key) &&
+        !["constructor", "prototype"].includes(key))) {
+      for (const [, item] of entries) validateEventValue(item, name, depth + 1);
+      return;
+    }
+  }
+  invalid(name);
 }
-function exactKeys(value, allowed, name) {
-  for (const key of Object.keys(value)) if (!allowed.includes(key)) throw new Error(`${name} contains an unsupported field.`);
-  for (const key of allowed) if (!(key in value)) throw new Error(`${name}.${key} is missing.`);
+
+const eventFields = {
+  id, sequence: integer, taskId: id, projectId: id, type: (value, name) =>
+    typeof value === "string" && /^(task|dependency|execution|checkpoint|follow_up)\.[a-z_]{1,60}$/u.test(value) ? value : invalid(name),
+  at: timestamp, correlationId: id, actor: oneOf("user", "system"), version: oneOf(1), payload: eventPayload,
+};
+
+const collection = (max, fields) => list(max, (item, name) => record(item, fields, name));
+
+export function validateState(value) {
+  const state = record(value, {
+    schemaVersion: oneOf(SCHEMA_VERSION), projects: collection(1_000, projectFields),
+    tasks: collection(10_000, taskFields), dependencies: collection(10_000, dependencyFields),
+    sessions: collection(100_000, sessionFields), checkpoints: collection(100_000, checkpointFields),
+    events: collection(200_000, eventFields), scratchPad: text(50_000),
+  }, "state");
+  const collections = [state.projects, state.tasks, state.dependencies, state.sessions, state.checkpoints, state.events];
+  for (const items of collections) {
+    if (new Set(items.map((item) => item.id)).size !== items.length) invalid("duplicate record identifier");
+  }
+  const projects = new Map(state.projects.map((project) => [project.id, project]));
+  const tasks = new Map(state.tasks.map((task) => [task.id, task]));
+  const dependencies = new Map(state.dependencies.map((dependency) => [dependency.id, dependency]));
+  const sessions = new Map(state.sessions.map((session) => [session.id, session]));
+  for (const task of state.tasks) {
+    if (!projects.has(task.projectId) || (task.type === "follow-up" && !task.date) ||
+        (task.reviewDependencyId && (task.type !== "follow-up" || !dependencies.has(task.reviewDependencyId)))) invalid("task relationships");
+  }
+  const blocked = new Set();
+  for (const dependency of state.dependencies) {
+    if (!dependency.taskIds.length || new Set(dependency.taskIds).size !== dependency.taskIds.length ||
+        dependency.taskIds.some((taskId) => !tasks.has(taskId))) invalid("dependency links");
+    if (!dependency.resolvedAt) {
+      for (const taskId of dependency.taskIds) blocked.add(taskId);
+    }
+  }
+  let openCount = 0;
+  for (const session of state.sessions) {
+    const task = tasks.get(session.taskId);
+    const open = session.endedAt === null;
+    if (!task || session.review > task.review ||
+        (open ? session.durationMs !== null || session.reason !== null
+          : session.durationMs === null || !session.reason || session.endedAt < session.startedAt)) invalid("session");
+    if (open && (++openCount > 1 || !outstanding(task) || task.triage !== "accepted" ||
+        session.review !== task.review || blocked.has(task.id))) invalid("active session");
+  }
+  for (const checkpoint of state.checkpoints) {
+    const session = sessions.get(checkpoint.sessionId);
+    if (!session || session.taskId !== checkpoint.taskId || session.review !== checkpoint.review ||
+        (!checkpoint.progress.trim() && !checkpoint.nextAction.trim())) invalid("checkpoint");
+  }
+  state.events.forEach((event, index) => {
+    if (event.sequence !== index + 1 || !tasks.has(event.taskId) || !projects.has(event.projectId)) invalid("journal sequence or attribution");
+  });
+  return state;
 }
-function array(value, name, max) { if (!Array.isArray(value) || value.length > max) throw new Error(`${name} is invalid.`); return value; }
-function text(value, name, max, empty = false) { if (typeof value !== "string" || value.length > max || (!empty && !value.trim())) throw new Error(`${name} is invalid.`); return value; }
-function bool(value, name) { if (typeof value !== "boolean") throw new Error(`${name} is invalid.`); return value; }
-function integer(value, name, min, max) { if (!Number.isInteger(value) || value < min || value > max) throw new Error(`${name} is invalid.`); return value; }
-function nullableInteger(value, name, min, max) { return value === null ? null : integer(value, name, min, max); }
-function oneOf(value, options, name) { if (!options.includes(value)) throw new Error(`${name} is invalid.`); return value; }
-function id(value, name) { return text(value, name, 100); }
-function iso(value, name) { if (typeof value !== "string" || !Number.isFinite(Date.parse(value))) throw new Error(`${name} is invalid.`); return value; }
-function nullableIso(value, name) { return value === null ? null : iso(value, name); }
-function nullableDate(value, name) { if (value === null) return null; if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/u.test(value)) throw new Error(`${name} is invalid.`); return value; }
-function uniqueIds(items) { const ids = new Set(); for (const item of items) { if (ids.has(item.id)) throw new Error("Record identifiers must be unique."); ids.add(item.id); } }
+
+function encodeBackup(state) {
+  const raw = JSON.stringify({ product: "local-state", formatVersion: 2, exportedAt: new Date().toISOString(), state });
+  if (new TextEncoder().encode(raw).byteLength > BACKUP_BYTES) invalid("backup size");
+  return raw;
+}
+
+export function createBackup(state) {
+  return encodeBackup(validateState(state));
+}
+
+export function prepareStateForSave(state) {
+  const validated = validateState(state);
+  // Keep the durable workspace within the same bound as the restore format.
+  encodeBackup(validated);
+  return validated;
+}
+
+export function parseBackup(raw) {
+  if (new TextEncoder().encode(raw).byteLength > BACKUP_BYTES) invalid("backup size");
+  let value;
+  try { value = JSON.parse(raw); } catch { throw new Error("Backup is not valid JSON."); }
+  return record(value, {
+    product: oneOf("local-state"), formatVersion: oneOf(2), exportedAt: timestamp, state: validateState,
+  }, "backup").state;
+}
+
+export function journalJsonl(state) {
+  return state.events.map((event) => JSON.stringify({ ...event, payload: JSON.parse(event.payload) })).join("\n") +
+    (state.events.length ? "\n" : "");
+}

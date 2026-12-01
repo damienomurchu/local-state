@@ -1,511 +1,946 @@
 import {
-  BUCKETS,
-  BUCKET_LABELS,
-  createBackup,
-  createDefaultState,
-  makeId,
-  nowIso,
-  parseBackup,
-  parseCapture,
-  safeWebUrl,
-  timerElapsed,
-  timerRemaining,
+  BACKUP_BYTES, BUCKETS, activeSession, blockersFor, bucketFor, createBackup, createDefaultState, elapsed,
+  execution, journalJsonl, latestCheckpoint, localDate, orderedTasks, outstanding, parseBackup, safeWebUrl,
 } from "./model.js";
-import { deleteState, loadState, saveState } from "./storage.js";
+import { execute } from "./commands.js";
+import { loadState, saveState } from "./storage.js";
 
 const $ = (selector) => document.querySelector(selector);
-const elements = {
-  dashboardColumn: $(".dashboard-column"),
-  greeting: $("#greeting"), todayLabel: $("#today-label"), notice: $("#notice"),
-  priorityList: $("#priority-list"), priorityCount: $("#priority-count"),
-  bucketTabs: $("#bucket-tabs"), taskList: $("#task-list"),
-  assignedList: $("#assigned-list"), waitingList: $("#waiting-list"),
-  projectTabs: $("#project-tabs"), projectDetail: $("#project-detail"),
-  scratch: $("#scratch-pad"), notesStatus: $("#notes-status"),
-  captureDialog: $("#capture-dialog"), captureForm: $("#capture-form"), captureText: $("#capture-text"),
-  captureType: $("#capture-type"), captureBucket: $("#capture-bucket"), captureBucketLabel: $("#capture-bucket-label"),
-  capturePersonLabel: $("#capture-person-label"), capturePerson: $("#capture-person"),
-  captureDateLabel: $("#capture-date-label"), captureDate: $("#capture-date"), captureInterpretation: $("#capture-interpretation"),
-  projectDialog: $("#project-dialog"), projectForm: $("#project-form"), projectId: $("#project-id"),
-  projectName: $("#project-name"), projectColor: $("#project-color"), projectSummary: $("#project-summary"), contextFields: $("#context-fields"),
-  settingsDialog: $("#settings-dialog"), archiveList: $("#archive-list"), importData: $("#import-data"),
-  timerLabel: $("#timer-label"), timerDisplay: $("#timer-display"), timerMinutes: $("#timer-minutes"),
-  timerDurationWrap: $("#timer-duration-wrap"), timerToggle: $("#timer-toggle"), timerStop: $("#timer-stop"),
-};
+const dialog = $("#dialog");
+const form = $("#dialog-form");
+const scratch = $("#scratch-pad");
+const formContent = $("#dialog-content");
+const formActions = $("#dialog-actions");
+const formError = $("#dialog-error");
 
 let state;
-let maximizedCardButton;
-let scratchSaveTimer;
+let pending = Promise.resolve();
+let selectedBucket = "today";
+let workspaceId = null;
+let expanded = false;
+let currentDay;
 let noticeTimer;
-let timerCompleting = false;
-let editingActionId = null;
+let scratchTimer;
+let scratchRevision = 0;
+let savedRevision = 0;
+let submitDialog;
+let dialogReturnFocus;
 
-boot().catch((error) => fatal(error));
+boot().catch((error) => notice(error.message, true));
 
 async function boot() {
   state = await loadState();
-  populateStaticControls();
+  scratch.value = state.scratchPad;
   bindEvents();
   render();
-  setInterval(renderTimer, 250);
+  await rollDate();
+  setInterval(() => {
+    renderClock();
+    if (localDate() !== currentDay) void rollDate();
+  }, 1000);
+
   if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
-    navigator.serviceWorker.register("./service-worker.js").catch(() => showNotice("Offline installation is unavailable in this browser.", true));
+    navigator.serviceWorker.register("./service-worker.js")
+      .catch(() => notice("Offline installation is unavailable in this browser.", true));
   }
 }
 
-function populateStaticControls() {
-  for (const bucket of BUCKETS) elements.captureBucket.append(option(BUCKET_LABELS[bucket], bucket));
-  const hour = new Date().getHours();
-  elements.greeting.textContent = `${hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening"}`;
-  elements.todayLabel.textContent = `${new Intl.DateTimeFormat(undefined, { weekday: "long", month: "long", day: "numeric" }).format(new Date())} · Make room for what matters.`;
+function enqueue(operation) {
+  const result = pending.then(operation);
+  pending = result.catch(() => {});
+  return result;
+}
+
+function mutate(command, input, { redraw = true } = {}) {
+  return enqueue(async () => {
+    const at = new Date();
+    const next = structuredClone(state);
+    if (command !== "expire") execute(next, "expire", {}, at);
+    execute(next, command, input, at);
+    if (command === "saveTask" || command === "accept" || command === "reopen" || command === "archive") {
+      execute(next, "expire", {}, at);
+    }
+    if (command === "expire" && next.events.length === state.events.length) return;
+    await saveState(next);
+    state = next;
+    if (redraw) render();
+  });
+}
+
+function run(command, input) {
+  return mutate(command, input).catch((error) => notice(error.message, true));
+}
+
+async function rollDate() {
+  currentDay = localDate();
+  $("#today-label").textContent = new Intl.DateTimeFormat(undefined, {
+    weekday: "long", day: "numeric", month: "long",
+  }).format(new Date());
+  await run("expire");
+  render();
 }
 
 function bindEvents() {
-  $("#open-capture").addEventListener("click", () => openCapture());
-  $("#open-capture-bar").addEventListener("click", () => openCapture());
-  document.querySelectorAll("[data-add='task']").forEach((button) => button.addEventListener("click", () => openCapture("task")));
-  document.querySelectorAll("[data-add='action']").forEach((button) => button.addEventListener("click", () => openCapture("assigned")));
-  $("#open-settings").addEventListener("click", () => { renderArchives(); elements.settingsDialog.showModal(); });
-  $("#manage-projects").addEventListener("click", () => openProject());
-  $("#add-context-field").addEventListener("click", () => addContextField());
+  $("#open-capture").onclick = openFromButton(capture);
+  $("#open-settings").onclick = openFromButton(settings);
+  $("#manage-projects").onclick = openFromButton(manageProjects);
+  $("#toggle-tasks").onclick = toggleTasks;
+  $("#close-dialog").onclick = closeDialog;
+  $("#import-data").onchange = importBackup;
 
-  elements.captureText.addEventListener("input", interpretCapture);
-  elements.captureType.addEventListener("change", updateCaptureControls);
-  elements.captureBucket.addEventListener("change", updateCaptureControls);
-  elements.captureForm.addEventListener("submit", handleCaptureSubmit);
-  elements.projectForm.addEventListener("submit", handleProjectSubmit);
-
-  elements.scratch.addEventListener("input", () => {
-    elements.notesStatus.textContent = "Saving…";
-    clearTimeout(scratchSaveTimer);
-    scratchSaveTimer = setTimeout(saveScratch, 450);
+  scratch.oninput = () => {
+    scratchRevision += 1;
+    $("#notes-status").textContent = "Saving…";
+    clearTimeout(scratchTimer);
+    scratchTimer = setTimeout(saveVisibleScratch, 300);
+  };
+  scratch.onblur = saveVisibleScratch;
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") saveVisibleScratch();
+    else if (currentDay !== localDate()) void rollDate();
   });
 
-  document.querySelectorAll("[data-timer-mode]").forEach((button) => button.addEventListener("click", () => setTimerMode(button.dataset.timerMode)));
-  elements.timerToggle.addEventListener("click", toggleTimer);
-  elements.timerStop.addEventListener("click", stopTimer);
-  $("#timer-reset").addEventListener("click", resetTimer);
-
-  $("#export-data").addEventListener("click", exportBackup);
-  elements.importData.addEventListener("change", importBackup);
-  $("#delete-data").addEventListener("click", resetAllData);
-
-  elements.dashboardColumn.querySelectorAll("[data-maximize]").forEach((button) => {
-    button.addEventListener("click", () => toggleCardSize(button));
+  dialog.addEventListener("close", () => {
+    if (dialog.open) return;
+    const key = dialogReturnFocus?.dataset.focusKey;
+    const replacement = key && findFocusControl(key);
+    const original = dialogReturnFocus?.isConnected && dialogReturnFocus !== document.body ? dialogReturnFocus : null;
+    const focus = replacement || original || $("#open-capture");
+    focus?.focus({ preventScroll: true });
+  });
+  form.onsubmit = async (event) => {
+    event.preventDefault();
+    if (!submitDialog || form.dataset.saving) return;
+    form.dataset.saving = "true";
+    const submit = formActions.querySelector("[type=submit]");
+    submit.disabled = true;
+    formError.hidden = true;
+    try {
+      await submitDialog();
+      dialog.close();
+    } catch (error) {
+      formError.textContent = error.message;
+      formError.hidden = false;
+    } finally {
+      submit.disabled = false;
+      delete form.dataset.saving;
+    }
+  };
+  dialog.addEventListener("cancel", (event) => {
+    if (form.dataset.saving) event.preventDefault();
   });
 
   document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && maximizedCardButton && !event.repeat && !$("dialog[open]")) {
-      event.preventDefault();
-      toggleCardSize(maximizedCardButton);
+    if (event.isComposing || event.defaultPrevented) return;
+    if (dialog.open) {
+      if (submitDialog && !form.dataset.saving && (event.metaKey || event.ctrlKey) && event.key === "Enter") {
+        event.preventDefault();
+        form.requestSubmit();
+      }
       return;
     }
     if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
       event.preventDefault();
-      openCapture();
+      capture();
+    } else if (event.key === "Escape" && expanded) {
+      event.preventDefault();
+      toggleTasks();
+      $("#toggle-tasks").focus();
     }
   });
 }
 
-function toggleCardSize(button) {
-  const panel = button.closest(".panel");
-  const isMaximized = maximizedCardButton !== button;
-  maximizedCardButton = isMaximized ? button : undefined;
-
-  elements.dashboardColumn.classList.toggle("is-maximized", isMaximized);
-  for (const card of elements.dashboardColumn.querySelectorAll(":scope > .panel")) {
-    card.hidden = isMaximized && card !== panel;
-  }
-
-  const heading = document.getElementById(panel.getAttribute("aria-labelledby")).textContent;
-  const label = isMaximized ? `Restore ${heading} (Escape)` : `Maximize ${heading}`;
-  button.setAttribute("aria-label", label);
-  button.title = label;
-  button.textContent = isMaximized ? "↙" : "⛶";
-  button.focus();
+function openFromButton(action) {
+  return (event) => {
+    event.currentTarget.focus({ preventScroll: true });
+    action();
+  };
 }
 
-async function commit(change, options = {}) {
-  try {
-    const next = structuredClone(state);
-    change(next);
-    await saveState(next);
-    state = next;
-    if (options.render !== false) render();
-    return true;
-  } catch (error) {
-    showNotice(messageOf(error), true);
-    return false;
-  }
+function closeDialog() {
+  if (!form.dataset.saving) dialog.close();
+}
+
+function saveVisibleScratch() {
+  void flushScratch().catch(() => {});
+}
+
+function flushScratch() {
+  clearTimeout(scratchTimer);
+  const revision = scratchRevision;
+  if (revision === savedRevision) return Promise.resolve();
+  return mutate("saveScratch", { text: scratch.value }, { redraw: false }).then(() => {
+    savedRevision = revision;
+    if (revision === scratchRevision) $("#notes-status").textContent = "Autosaved";
+  }).catch((error) => {
+    if (revision === scratchRevision) $("#notes-status").textContent = "Not saved";
+    notice(error.message, true);
+    throw error;
+  });
+}
+
+function element(tag, text = "", className = "") {
+  const node = document.createElement(tag);
+  node.textContent = text;
+  if (className) node.className = className;
+  return node;
+}
+
+function button(label, action, { key, fallback, kind = "button", disabled = false, accessible } = {}) {
+  const node = element("button", label, kind);
+  node.type = "button";
+  node.disabled = disabled;
+  node.onclick = () => {
+    node.focus({ preventScroll: true });
+    action();
+  };
+  if (key) node.dataset.focusKey = key;
+  if (fallback) node.dataset.focusFallback = fallback;
+  if (accessible) node.setAttribute("aria-label", accessible);
+  return node;
+}
+
+function notice(message, error = false) {
+  const node = $("#notice");
+  clearTimeout(noticeTimer);
+  node.hidden = false;
+  node.textContent = message;
+  node.classList.toggle("is-error", error);
+  if (!error) noticeTimer = setTimeout(() => { node.hidden = true; }, 2500);
+}
+
+function listInto(container, values, row, emptyMessage) {
+  container.replaceChildren(...values.map(row));
+  if (!values.length) container.append(element("p", emptyMessage, "empty-state"));
+}
+
+function rowButton(title, subtitle, action, key) {
+  const node = button("", action, { key, kind: "record-button" });
+  node.append(element("span", title, "record-title"));
+  if (subtitle) node.append(element("span", subtitle, "muted"));
+  return node;
 }
 
 function render() {
-  renderPriorities();
-  renderBucketTabs();
-  renderTasks();
-  renderActions();
-  renderProjects();
-  renderArchives();
-  if (document.activeElement !== elements.scratch) elements.scratch.value = state.scratchPad;
-  elements.timerLabel.value = state.timer.label;
-  elements.timerMinutes.value = String(Math.round(state.timer.durationMs / 60_000));
-  renderTimer();
-}
-
-function renderPriorities() {
-  clear(elements.priorityList);
-  const priorities = state.tasks.filter((task) => !task.archived && !task.completedAt && task.bucket === "today" && task.priority !== null).sort((a, b) => a.priority - b.priority);
-  elements.priorityCount.textContent = `${priorities.length} of 3`;
-  if (!priorities.length) return empty(elements.priorityList, "Choose up to three Today tasks as priorities.");
-  priorities.forEach((task, index) => {
-    const row = el("div", "priority-row");
-    row.append(el("span", "priority-number", String(index + 1).padStart(2, "0")));
-    const complete = button("○", "Complete priority", "icon-button");
-    complete.addEventListener("click", () => toggleTask(task.id));
-    row.append(complete, el("span", "priority-title", task.title));
-    const controls = el("span", "inline-controls");
-    const up = button("↑", "Move priority up", "tiny-button"); up.disabled = index === 0; up.addEventListener("click", () => movePriority(task.id, -1));
-    const down = button("↓", "Move priority down", "tiny-button"); down.disabled = index === priorities.length - 1; down.addEventListener("click", () => movePriority(task.id, 1));
-    controls.append(up, down); row.append(controls); elements.priorityList.append(row);
-  });
-}
-
-function renderBucketTabs() {
-  clear(elements.bucketTabs);
-  for (const bucket of BUCKETS) {
-    const count = state.tasks.filter((task) => !task.archived && task.bucket === bucket).length;
-    const control = button(`${BUCKET_LABELS[bucket]} ${count}`, `Show ${BUCKET_LABELS[bucket]} tasks`, "tab");
-    control.setAttribute("role", "tab");
-    control.setAttribute("aria-selected", String(state.settings.selectedBucket === bucket));
-    if (state.settings.selectedBucket === bucket) control.classList.add("is-active");
-    control.addEventListener("click", () => commit((next) => { next.settings.selectedBucket = bucket; }));
-    elements.bucketTabs.append(control);
+  const { focusKey, focusFallback } = document.activeElement?.dataset ?? {};
+  renderObjective();
+  const project = state.projects.find((item) => item.id === workspaceId && !item.archived);
+  $("#dashboard").hidden = Boolean(project);
+  $("#workspace").hidden = !project;
+  if (project) renderWorkspace(project);
+  else renderDashboard();
+  if (focusKey) {
+    const control = findFocusControl(focusKey);
+    if (control && !control.disabled) control.focus({ preventScroll: true });
+    else if (focusFallback) findFocusControl(focusFallback)?.focus({ preventScroll: true });
   }
 }
 
-function renderTasks() {
-  clear(elements.taskList);
-  const tasks = state.tasks.filter((task) => !task.archived && task.bucket === state.settings.selectedBucket).sort((a, b) => a.position - b.position);
-  if (!tasks.length) return empty(elements.taskList, `Nothing in ${BUCKET_LABELS[state.settings.selectedBucket]}.`);
-  tasks.forEach((task, index) => elements.taskList.append(taskRow(task, index, tasks.length)));
+function findFocusControl(key) {
+  return document.querySelector(`[data-focus-key="${CSS.escape(key)}"]`);
 }
 
-function taskRow(task, index, count) {
-  const row = el("div", `task-row${task.completedAt ? " is-complete" : ""}`);
-  const checkbox = document.createElement("input"); checkbox.type = "checkbox"; checkbox.checked = Boolean(task.completedAt); checkbox.setAttribute("aria-label", `Complete ${task.title}`); checkbox.addEventListener("change", () => toggleTask(task.id));
-  const body = el("div", "item-body"); body.append(el("strong", "", task.title)); if (task.details) body.append(el("span", "muted", task.details));
-  const controls = el("div", "row-actions");
-  const priority = button(task.priority === null ? "☆" : "★", task.priority === null ? "Make priority" : "Remove priority", "icon-button");
-  priority.disabled = task.bucket !== "today" || Boolean(task.completedAt); priority.addEventListener("click", () => togglePriority(task.id));
-  const move = document.createElement("select"); move.setAttribute("aria-label", `Move ${task.title}`); for (const bucket of BUCKETS) move.append(option(BUCKET_LABELS[bucket], bucket)); move.value = task.bucket; move.addEventListener("change", () => moveTask(task.id, move.value));
-  const up = button("↑", "Move task up", "tiny-button"); up.disabled = index === 0; up.addEventListener("click", () => reorderTask(task.id, -1));
-  const down = button("↓", "Move task down", "tiny-button"); down.disabled = index === count - 1; down.addEventListener("click", () => reorderTask(task.id, 1));
-  const archive = button("Archive", `Archive ${task.title}`, "text-button"); archive.addEventListener("click", () => archiveRecord("tasks", task.id));
-  controls.append(priority, move, up, down, archive); row.append(checkbox, body, controls); return row;
+function renderClock() {
+  const live = activeSession(state);
+  $("#timer-display").textContent = duration(live ? elapsed(state, live.taskId) : 0);
 }
 
-function renderActions() {
-  renderActionList(elements.assignedList, "assigned");
-  renderActionList(elements.waitingList, "waiting");
-}
-
-function renderActionList(container, kind) {
-  clear(container);
-  const actions = state.actions.filter((action) => !action.archived && action.kind === kind).sort((a, b) => (a.followUpDate ?? "9999").localeCompare(b.followUpDate ?? "9999"));
-  if (!actions.length) return empty(container, kind === "assigned" ? "No assigned actions." : "Nothing waiting.");
-  for (const action of actions) {
-    const row = el("div", "action-row");
-    const body = el("div", "item-body"); body.append(el("strong", "", action.description));
-    const details = [action.person, action.followUpDate ? `Follow up ${formatDate(action.followUpDate)}` : ""].filter(Boolean).join(" · ");
-    if (details) body.append(el("span", "muted", details));
-    if (action.followUpDate && action.followUpDate <= localDate()) row.classList.add("is-due");
-    const edit = button("Edit", `Edit ${action.description}`, "text-button"); edit.addEventListener("click", () => openCapture(action.kind, action));
-    const archive = button("Archive", `Archive ${action.description}`, "text-button"); archive.addEventListener("click", () => archiveRecord("actions", action.id));
-    row.append(body, edit, archive); container.append(row);
-  }
-}
-
-function renderProjects() {
-  const projects = state.projects.filter((project) => !project.archived).sort((a, b) => a.position - b.position);
-  clear(elements.projectTabs); clear(elements.projectDetail);
-  if (!projects.length) {
-    empty(elements.projectDetail, "Add a project to keep its essential context close.");
+function renderObjective() {
+  const live = activeSession(state);
+  const content = $("#objective-content");
+  $("#objective").classList.toggle("is-active", Boolean(live));
+  renderClock();
+  if (!live) {
+    content.replaceChildren(element("p", "No active task. Start or resume a task from a task list.", "muted"));
     return;
   }
-  const selected = projects.find((project) => project.id === state.settings.selectedProjectId) ?? projects[0];
-  for (const project of projects) {
-    const tab = button(project.name, `Show ${project.name}`, "tab"); tab.setAttribute("role", "tab"); tab.setAttribute("aria-selected", String(project.id === selected.id)); if (project.id === selected.id) tab.classList.add("is-active"); tab.addEventListener("click", () => selectProject(project.id)); elements.projectTabs.append(tab);
+  const task = state.tasks.find((item) => item.id === live.taskId);
+  const title = rowButton(task.title, projectName(task.projectId), () => taskDetail(task.id), "objective-task");
+  const controls = element("div", "", "actions");
+  controls.append(
+    button("Checkpoint", () => checkpointDialog("checkpoint"), { key: "objective-checkpoint" }),
+    button("Suspend", () => checkpointDialog("suspend"), { key: "objective-suspend" }),
+    button("Done", () => completeDialog(task), { key: "objective-done", kind: "button primary" }),
+  );
+  content.replaceChildren(title, controls);
+}
+
+function projectName(id) {
+  return state.projects.find((project) => project.id === id)?.name ?? "";
+}
+
+function renderDashboard() {
+  const projects = state.projects.filter((project) => !project.archived);
+  listInto($("#projects-list"), projects,
+    (project) => rowButton(project.name, "", () => showWorkspace(project.id), `project-${project.id}`), "No projects yet.");
+  listInto($("#intake-list"), state.tasks.filter((task) => outstanding(task) && task.triage === "untriaged"),
+    (task) => rowButton(task.title, projectName(task.projectId), () => taskDetail(task.id), `intake-${task.id}`), "Inbox is clear.");
+  const today = localDate();
+  const future = state.tasks.filter((task) => outstanding(task) && task.type === "follow-up" && task.date > today)
+    .sort((a, b) => a.date.localeCompare(b.date) || a.position - b.position);
+  listInto($("#follow-up-list"), future,
+    (task) => rowButton(task.title, displayDate(task.date), () => taskDetail(task.id), `follow-up-${task.id}`), "No future follow-ups.");
+  listInto($("#dependency-list"), state.dependencies.filter((dependency) => !dependency.resolvedAt && affected(dependency).length),
+    (dependency) => rowButton(dependency.title, blockerSummary(dependency), () => dependencyDetail(dependency.id),
+      `dependency-${dependency.id}`), "Nothing blocking work.");
+  renderQueue();
+}
+
+function renderQueue() {
+  const options = { ...BUCKETS, suspended: "Suspended" };
+  const tabs = $("#bucket-tabs");
+  tabs.replaceChildren(...Object.entries(options).map(([id, label]) => {
+    const control = button(label, () => {
+      selectedBucket = id;
+      render();
+    }, { kind: "tab", key: `bucket-${id}` });
+    control.setAttribute("aria-pressed", String(selectedBucket === id));
+    return control;
+  }));
+  const items = selectedBucket === "suspended"
+    ? state.tasks.filter((task) => outstanding(task) && task.triage === "accepted" && execution(state, task) === "Suspended")
+      .sort((a, b) => a.position - b.position)
+    : orderedTasks(state, selectedBucket);
+  $("#task-count").textContent = `${items.length} outstanding`;
+  listInto($("#task-list"), items, (task, index) => taskRow(task, {
+    reorder: selectedBucket !== "suspended", index, count: items.length,
+  }), "No tasks in this view.");
+}
+
+function taskRow(task, { reorder = false, index, count } = {}) {
+  const row = element("div", "", "task-row");
+  const info = element("div", "", "task-info");
+  info.append(rowButton(task.title, projectName(task.projectId), () => taskDetail(task.id), `task-${task.id}`));
+  const labels = element("div", "", "labels");
+  const status = execution(state, task);
+  const blockers = blockersFor(state, task.id);
+  if (task.triage === "untriaged") labels.append(element("span", "Untriaged", "badge"));
+  if (status) labels.append(element("span", status, `badge ${status.toLowerCase()}`));
+  if (task.type === "follow-up") {
+    labels.append(element("span", "Follow-up", "badge"));
+    if (task.date < localDate()) labels.append(element("span", "Overdue", "badge suspended"));
   }
-  if (selected.summary) elements.projectDetail.append(el("p", "project-summary", selected.summary));
-  const fields = el("dl", "context-list");
-  for (const field of selected.fields) {
-    fields.append(el("dt", "", field.label));
-    const value = el("dd"); const url = safeWebUrl(field.value);
-    if (url) { const link = el("a", "", field.value); link.href = url; link.target = "_blank"; link.rel = "noopener noreferrer"; value.append(link); } else value.textContent = field.value;
-    fields.append(value);
+  if (blockers.length) labels.append(element("span", "Blocked", "badge blocked"));
+  if (task.date) labels.append(element("span", displayDate(task.date), "muted"));
+  if (labels.childElementCount) info.append(labels);
+  row.append(info);
+  const actions = element("div", "", "actions task-actions");
+  if (task.triage === "accepted" && status !== "Active") {
+    if (blockers.length) actions.append(button("Blockers", () => taskDetail(task.id), { kind: "text-button" }));
+    else actions.append(startButton(task));
   }
-  elements.projectDetail.append(fields);
-  const buttons = el("div", "project-actions");
-  const edit = button("Edit project", `Edit ${selected.name}`, "button"); edit.addEventListener("click", () => openProject(selected));
-  const index = projects.findIndex((project) => project.id === selected.id);
-  const up = button("Move up", `Move ${selected.name} up`, "button"); up.disabled = index === 0; up.addEventListener("click", () => reorderProject(selected.id, -1));
-  const down = button("Move down", `Move ${selected.name} down`, "button"); down.disabled = index === projects.length - 1; down.addEventListener("click", () => reorderProject(selected.id, 1));
-  const archive = button("Archive", `Archive ${selected.name}`, "button"); archive.addEventListener("click", () => archiveRecord("projects", selected.id));
-  buttons.append(edit, up, down, archive); elements.projectDetail.append(buttons);
-}
-
-function renderTimer() {
-  if (!state) return;
-  const elapsed = timerElapsed(state.timer);
-  const value = state.timer.mode === "down" ? timerRemaining(state.timer) : elapsed;
-  elements.timerDisplay.textContent = formatDuration(value);
-  elements.timerDurationWrap.hidden = state.timer.mode === "up" || state.timer.status !== "idle";
-  elements.timerToggle.textContent = state.timer.status === "running" ? "Pause" : state.timer.status === "paused" ? "Resume" : "Start";
-  elements.timerStop.disabled = state.timer.status === "idle";
-  elements.timerLabel.disabled = state.timer.status !== "idle";
-  elements.timerMinutes.disabled = state.timer.status !== "idle";
-  document.querySelectorAll("[data-timer-mode]").forEach((button) => { button.classList.toggle("is-active", button.dataset.timerMode === state.timer.mode); button.disabled = state.timer.status !== "idle"; });
-  if (state.timer.mode === "down" && state.timer.status === "running" && value === 0 && !timerCompleting) {
-    timerCompleting = true;
-    commit((next) => { next.timer.status = "paused"; next.timer.elapsedMs = next.timer.durationMs; next.timer.startedAt = null; }).finally(() => { timerCompleting = false; });
+  if (reorder) {
+    for (const [direction, glyph, disabled] of [[-1, "↑", !index], [1, "↓", index === count - 1]]) {
+      actions.append(button(glyph, () => run("reorder", { id: task.id, direction }), {
+        kind: "icon-button", key: `order-${task.id}-${direction}`, fallback: `task-${task.id}`, disabled,
+        accessible: `Move ${task.title} ${direction < 0 ? "up" : "down"}`,
+      }));
+    }
   }
+  row.append(actions);
+  return row;
 }
 
-function renderArchives() {
-  if (!state) return;
-  clear(elements.archiveList);
-  const records = [
-    ...state.tasks.filter((item) => item.archived).map((item) => ({ collection: "tasks", id: item.id, label: item.title, type: "Task" })),
-    ...state.actions.filter((item) => item.archived).map((item) => ({ collection: "actions", id: item.id, label: item.description, type: "Action" })),
-    ...state.projects.filter((item) => item.archived).map((item) => ({ collection: "projects", id: item.id, label: item.name, type: "Project" })),
-  ];
-  if (!records.length) return empty(elements.archiveList, "No archived items.");
-  for (const record of records) {
-    const row = el("div", "archive-row"); row.append(el("span", "badge", record.type), el("span", "archive-title", record.label));
-    const restore = button("Restore", `Restore ${record.label}`, "text-button"); restore.addEventListener("click", () => restoreRecord(record.collection, record.id)); row.append(restore); elements.archiveList.append(row);
+function toggleTasks() {
+  expanded = !expanded;
+  $("#dashboard").classList.toggle("is-expanded", expanded);
+  $("#toggle-tasks").textContent = expanded ? "Restore" : "Expand";
+  $("#toggle-tasks").setAttribute("aria-label", expanded ? "Restore dashboard (Escape)" : "Expand tasks");
+}
+
+function showWorkspace(id) {
+  workspaceId = id;
+  render();
+  (id ? $("#workspace-heading") : $("#projects-list button"))?.focus();
+}
+
+function renderWorkspace(project) {
+  const heading = element("h2", project.name);
+  heading.id = "workspace-heading";
+  heading.tabIndex = -1;
+  const header = element("div", "", "panel-heading");
+  header.append(button("‹ Dashboard", () => showWorkspace(null)), heading,
+    button("Edit project", () => projectDialog(project), { key: "edit-project" }));
+  const body = element("div", "", "workspace-body");
+  if (project.context) body.append(element("p", project.context, "prose"));
+  appendLinks(body, project.references);
+  const items = state.tasks.filter((task) => task.projectId === project.id && outstanding(task))
+    .sort((a, b) => a.position - b.position || a.title.localeCompare(b.title));
+  const tasks = element("div");
+  listInto(tasks, items, (task) => taskRow(task), "No outstanding tasks.");
+  const dependencies = state.dependencies.filter((dependency) => !dependency.resolvedAt &&
+    affected(dependency).some((task) => task.projectId === project.id));
+  const dependencyList = element("div");
+  listInto(dependencyList, dependencies,
+    (dependency) => rowButton(dependency.title, blockerSummary(dependency),
+      () => dependencyDetail(dependency.id), `workspace-dependency-${dependency.id}`), "No active dependencies.");
+  $("#workspace").replaceChildren(header, body, element("h3", "Outstanding tasks"), tasks,
+    element("h3", "Dependencies"), dependencyList);
+}
+
+function affected(dependency) {
+  return state.tasks.filter((task) => dependency.taskIds.includes(task.id) && outstanding(task));
+}
+
+function blockerSummary(dependency) {
+  const count = affected(dependency).length;
+  return [dependency.owner, `Blocks ${count} ${count === 1 ? "task" : "tasks"}`].filter(Boolean).join(" · ");
+}
+
+function appendLinks(container, references) {
+  if (!references.length) return;
+  const list = element("ul", "", "references");
+  for (const reference of references) {
+    const url = safeWebUrl(reference.url);
+    if (!url) continue;
+    const item = element("li");
+    const link = element("a", reference.label);
+    link.href = url;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    item.append(link);
+    list.append(item);
   }
+  container.append(list);
 }
 
-function openCapture(type = "task", action = null) {
-  elements.captureForm.reset();
-  editingActionId = action?.id ?? null;
-  $("#capture-title").textContent = action ? "Edit action" : "Add to Local State";
-  elements.captureType.disabled = Boolean(action);
-  elements.captureType.value = type;
-  elements.captureBucket.value = state.settings.selectedBucket;
-  if (action) {
-    elements.captureText.value = action.description;
-    elements.capturePerson.value = action.person;
-    elements.captureDate.value = action.followUpDate ?? "";
+function duration(ms) {
+  const seconds = Math.floor(ms / 1000);
+  const parts = [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60];
+  if (!parts[0]) parts.shift();
+  return parts.map((value) => String(value).padStart(2, "0")).join(":");
+}
+
+function displayDate(date) {
+  return new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" }).format(new Date(`${date}T12:00:00`));
+}
+
+function showDialog(title, build, { label = "Save", submit } = {}) {
+  if (form.dataset.saving) return;
+  if (!dialog.open) dialogReturnFocus = document.activeElement;
+  $("#dialog-heading").textContent = title;
+  formError.hidden = true;
+  formContent.replaceChildren();
+  formActions.replaceChildren();
+  submitDialog = null;
+  build(formContent);
+  if (submit) {
+    submitDialog = submit;
+    formActions.append(button("Cancel", closeDialog));
+    const save = element("button", label, "button primary");
+    save.type = "submit";
+    formActions.append(save);
   }
-  updateCaptureControls();
-  elements.captureDialog.showModal();
-  elements.captureText.focus();
+  if (!dialog.open) dialog.showModal();
+  (formContent.querySelector("[data-initial-focus]") ?? formContent.querySelector("input, textarea, select, button, a") ?? $("#close-dialog")).focus();
 }
 
-function interpretCapture() {
-  const parsed = parseCapture(elements.captureText.value);
-  if (parsed.type !== "task" || /@(assigned|waiting)/iu.test(elements.captureText.value)) elements.captureType.value = parsed.type;
-  if (/!(today|tomorrow|week|next|unscheduled)/iu.test(elements.captureText.value)) elements.captureBucket.value = parsed.bucket;
-  updateCaptureControls();
+function field(parent, label, { type = "text", value = "", required = false, max = 500, options } = {}) {
+  const wrapper = element("label", "", "field");
+  wrapper.append(element("span", label));
+  const input = element(options ? "select" : type === "textarea" ? "textarea" : "input");
+  if (options) {
+    for (const [key, name] of options) {
+      const option = element("option", name);
+      option.value = key;
+      input.append(option);
+    }
+  } else if (type !== "textarea") {
+    input.type = type;
+  }
+  if (type === "text" || type === "textarea") input.maxLength = max;
+  input.required = required;
+  input.value = value ?? "";
+  wrapper.append(input);
+  parent.append(wrapper);
+  return input;
 }
 
-function updateCaptureControls() {
-  const type = elements.captureType.value;
-  const isTask = type === "task";
-  const isAction = type === "assigned" || type === "waiting";
-  elements.captureBucketLabel.hidden = !isTask;
-  elements.capturePersonLabel.hidden = !isAction;
-  elements.captureDateLabel.hidden = !isAction;
-  elements.captureInterpretation.textContent = type === "task" ? `Creates a task in ${BUCKET_LABELS[elements.captureBucket.value]}.` : type === "note" ? "Appends this text to the scratch pad." : `Creates an ${type === "assigned" ? "assigned action" : "item you are waiting on"}.`;
+function readFields(fields) {
+  return Object.fromEntries(Object.entries(fields).map(([key, control]) => [key, control.value]));
 }
 
-async function handleCaptureSubmit(event) {
-  if (event.submitter?.value === "cancel") return;
-  event.preventDefault();
-  const parsed = parseCapture(elements.captureText.value);
-  const text = parsed.text.trim();
-  if (!text) return showNotice("Enter something to capture.", true);
-  const type = elements.captureType.value;
-  const wasEditing = Boolean(editingActionId);
-  const saved = await commit((next) => {
-    const timestamp = nowIso();
-    const existingAction = editingActionId ? next.actions.find((action) => action.id === editingActionId) : null;
-    if (existingAction && (type === "assigned" || type === "waiting")) {
-      existingAction.kind = type;
-      existingAction.description = text;
-      existingAction.person = elements.capturePerson.value.trim();
-      existingAction.followUpDate = elements.captureDate.value || null;
-      existingAction.updatedAt = timestamp;
-    } else if (type === "task") {
-      const bucket = elements.captureBucket.value;
-      const position = next.tasks.filter((task) => !task.archived && task.bucket === bucket).length;
-      next.tasks.push({ id: makeId(), title: text, details: "", bucket, completedAt: null, archived: false, position, priority: null, createdAt: timestamp, updatedAt: timestamp });
-    } else if (type === "note") {
-      next.scratchPad = [next.scratchPad.trimEnd(), text].filter(Boolean).join("\n");
-    } else {
-      next.actions.push({ id: makeId(), kind: type, description: text, person: elements.capturePerson.value.trim(), followUpDate: elements.captureDate.value || null, archived: false, createdAt: timestamp, updatedAt: timestamp });
+function referenceEditor(parent, existing = []) {
+  const group = element("fieldset", "", "reference-editor");
+  group.append(element("legend", "Named references"));
+  const list = element("div", "", "form-content");
+  const add = button("Add link", () => append({ label: "", url: "" }, true), { kind: "text-button" });
+  group.append(list, add);
+  parent.append(group);
+  const rows = new Set();
+
+  function append(reference, focus = false) {
+    if (rows.size >= 25) return;
+    const row = element("div", "", "reference-row");
+    const label = field(row, "Link name", { value: reference.label, required: true });
+    const url = field(row, "HTTP(S) URL", { value: reference.url, max: 2000, required: true });
+    const fields = { label, url };
+    rows.add(fields);
+    row.append(button("Remove", () => {
+      rows.delete(fields);
+      row.remove();
+      add.disabled = false;
+      add.focus();
+    }, { kind: "text-button", accessible: "Remove reference" }));
+    list.append(row);
+    add.disabled = rows.size >= 25;
+    if (focus) label.focus();
+  }
+
+  for (const reference of existing) append(reference);
+  return () => [...rows].map((fields) => {
+    const reference = readFields(fields);
+    if (!safeWebUrl(reference.url.trim())) throw new Error("Use an HTTP or HTTPS address for each link.");
+    return { label: reference.label.trim(), url: reference.url.trim() };
+  });
+}
+
+function projectOptions(id = null) {
+  return [["", "Choose a project"], ...state.projects.filter((project) => !project.archived || project.id === id)
+    .map((project) => [project.id, project.name])];
+}
+
+function capture() {
+  let kind;
+  let read;
+  showDialog("Add item", (body) => {
+    kind = field(body, "Type", { options: [
+      ["standard", "Task"], ["follow-up", "Follow-up"], ["dependency", "Blocking dependency"], ["project", "Project"],
+    ], value: "standard" });
+    const fields = element("div", "", "form-content");
+    body.append(fields);
+    function rebuild() {
+      fields.replaceChildren();
+      if (kind.value === "project") read = projectFields(fields);
+      else if (kind.value === "dependency") read = dependencyFields(fields);
+      else read = taskFields(fields, { projectId: workspaceId, type: kind.value });
+    }
+    rebuild();
+    fields.querySelector("input")?.setAttribute("data-initial-focus", "");
+    kind.onchange = rebuild;
+  }, {
+    label: "Create",
+    submit: () => mutate({ project: "saveProject", dependency: "saveDependency" }[kind.value] ?? "saveTask", read()),
+  });
+}
+
+function projectFields(parent, project = {}) {
+  const fields = {
+    name: field(parent, "Project name", { value: project.name, required: true }),
+    context: field(parent, "Project context", { type: "textarea", value: project.context, max: 4000 }),
+  };
+  const references = referenceEditor(parent, project.references);
+  return () => ({ ...readFields(fields), id: project.id, references: references() });
+}
+
+function projectDialog(project) {
+  let read;
+  showDialog(project ? "Edit project" : "New project", (body) => { read = projectFields(body, project); },
+    { submit: () => mutate("saveProject", read()) });
+}
+
+function manageProjects() {
+  showDialog("Manage projects", (body) => {
+    body.append(button("New project", () => projectDialog(), { kind: "button primary" }));
+    for (const project of state.projects) {
+      const row = element("div", "", "management-row");
+      row.append(rowButton(project.name, project.archived ? "Archived" : "", () => projectDialog(project)),
+        button(project.archived ? "Restore" : "Archive", () => {
+          confirmAction(project.archived ? "Restore project" : "Archive project", project.name,
+            "Confirm", "archiveProject", { id: project.id });
+        }));
+      body.append(row);
     }
   });
-  if (saved) { elements.captureDialog.close(); editingActionId = null; showNotice(wasEditing ? "Action updated." : "Captured."); }
 }
 
-async function saveScratch() {
-  const value = elements.scratch.value;
-  const saved = await commit((next) => { next.scratchPad = value; }, { render: false });
-  elements.notesStatus.textContent = saved ? "Autosaved" : "Not saved";
-}
-
-function toggleTask(id) {
-  return commit((next) => {
-    const task = next.tasks.find((item) => item.id === id); if (!task) return;
-    task.completedAt = task.completedAt ? null : nowIso(); task.updatedAt = nowIso(); if (task.completedAt) task.priority = null;
-    normalizePriorities(next);
+function taskFields(parent, task) {
+  const title = field(parent, "Task title", { value: task.title, required: true });
+  const projectId = field(parent, "Project", {
+    options: projectOptions(task.projectId), value: task.projectId, required: true,
+  });
+  const type = task.id ? field(parent, "Type", {
+    options: [["standard", "Task"], ["follow-up", "Follow-up"]], value: task.type,
+  }) : null;
+  const triage = task.id ? null : field(parent, "Intake", {
+    options: [["accepted", "Accept into Tasks"], ["untriaged", "Assigned to me (untriaged)"]], value: "accepted",
+  });
+  const date = field(parent, "Scheduled date", { type: "date", value: task.date });
+  const dueDate = field(parent, "External due date (optional)", { type: "date", value: task.dueDate });
+  const context = field(parent, "Task context", { type: "textarea", value: task.context, max: 4000 });
+  const references = referenceEditor(parent, task.references);
+  const kind = () => type?.value ?? task.type;
+  date.required = kind() === "follow-up";
+  if (type) type.onchange = () => { date.required = kind() === "follow-up"; };
+  if (projectOptions(task.projectId).length === 1) {
+    parent.prepend(button("Create a project first", () => projectDialog(), { kind: "text-button" }));
+  }
+  return () => ({
+    id: task.id, title: title.value, projectId: projectId.value, type: kind(), triage: triage?.value,
+    date: date.value || null, dueDate: dueDate.value || null, context: context.value, references: references(),
+    reviewDependencyId: kind() === "follow-up" ? task.reviewDependencyId ?? null : null,
   });
 }
 
-function moveTask(id, bucket) {
-  return commit((next) => {
-    const task = next.tasks.find((item) => item.id === id); if (!task || !BUCKETS.includes(bucket)) return;
-    const previousBucket = task.bucket;
-    task.bucket = bucket; task.position = next.tasks.filter((item) => !item.archived && item.bucket === bucket && item.id !== id).length; task.updatedAt = nowIso(); if (bucket !== "today") task.priority = null;
-    normalizePositions(next, previousBucket); normalizePositions(next, task.bucket); normalizePriorities(next);
+function editTask(task) {
+  let read;
+  showDialog("Edit task", (body) => { read = taskFields(body, task); }, {
+    submit: () => mutate("saveTask", read()),
   });
 }
 
-function reorderTask(id, direction) {
-  return commit((next) => {
-    const task = next.tasks.find((item) => item.id === id); if (!task) return;
-    const list = next.tasks.filter((item) => !item.archived && item.bucket === task.bucket).sort((a, b) => a.position - b.position);
-    const index = list.findIndex((item) => item.id === id); const target = list[index + direction]; if (!target) return;
-    [task.position, target.position] = [target.position, task.position]; task.updatedAt = nowIso(); target.updatedAt = nowIso();
+function taskDetail(id) {
+  const task = state.tasks.find((item) => item.id === id);
+  const status = execution(state, task);
+  const checkpoint = latestCheckpoint(state, task);
+  const blockers = blockersFor(state, id);
+  showDialog(task.title, (body) => {
+    const labels = [projectName(task.projectId), status, task.archived ? "Archived" : "",
+      task.triage === "accepted" ? "" : task.triage === "untriaged" ? "Untriaged" : "Dismissed"];
+    if (task.date) labels.push(`Scheduled ${displayDate(task.date)}`);
+    if (task.dueDate) labels.push(`Due ${displayDate(task.dueDate)}`);
+    if (task.type === "follow-up" && outstanding(task) && task.date < localDate()) labels.push("Overdue");
+    const lastSession = state.sessions.findLast((session) => session.taskId === id);
+    if (lastSession) labels.push(`${duration(elapsed(state, id))} invested`);
+    if (status === "Suspended" && lastSession?.endedAt) {
+      labels.push(`Suspended ${new Date(lastSession.endedAt).toLocaleString()}`);
+    }
+    body.append(element("p", labels.filter(Boolean).join(" · "), "muted"));
+    if (task.context) body.append(element("p", task.context, "prose"));
+    appendLinks(body, task.references);
+    if (checkpoint) {
+      const summary = element("div", "", "detail-block");
+      for (const [label, value] of [["Last checkpoint", checkpoint.progress], ["Next action", checkpoint.nextAction],
+        ["Additional context", checkpoint.context], ["Suspension reason", checkpoint.reason]]) {
+        if (value) summary.append(element("h3", label), element("p", value, "prose"));
+      }
+      body.append(summary);
+    }
+    if (blockers.length) {
+      body.append(element("h3", "Blockers"));
+      for (const blocker of blockers) body.append(rowButton(blocker.title, blocker.owner, () => dependencyDetail(blocker.id)));
+    }
+    const reviewed = state.dependencies.find((dependency) => dependency.id === task.reviewDependencyId);
+    if (reviewed) {
+      body.append(rowButton(reviewed.title, reviewed.resolvedAt ? "Resolved dependency" : "Related dependency",
+        () => dependencyDetail(reviewed.id)));
+    }
+    const actions = element("div", "", "actions");
+    actions.append(button("Edit task", () => editTask(task)));
+    if (outstanding(task)) {
+      if (task.triage === "untriaged") actions.append(button("Triage", () => triageDialog(task), { kind: "button primary" }));
+      else {
+        if (status !== "Active" && !blockers.length) actions.append(startButton(task));
+        actions.append(button(status === "Active" ? "Done" : "Mark complete", () => completeDialog(task)));
+        if (task.type === "follow-up") actions.append(button("Record review & reschedule", () => repeatReview(task)));
+        if (status !== "Active") actions.append(button("Return to intake", () =>
+          confirmAction("Return to intake", task.title, "Return", "returnToIntake", { id })));
+      }
+      if (status !== "Active") actions.append(button(task.type === "follow-up" ? "Cancel follow-up" : "Dismiss",
+        () => confirmAction(task.type === "follow-up" ? "Cancel follow-up" : "Dismiss task",
+          task.title, "Confirm", "dismiss", { id })));
+    } else if (task.completedAt || task.triage === "dismissed") {
+      actions.append(button("Reopen", () => confirmAction("Reopen task", task.title, "Reopen", "reopen", { id })));
+    }
+    if (status !== "Active") actions.append(button(task.archived ? "Restore" : "Archive",
+      () => confirmAction(task.archived ? "Restore task" : "Archive task", task.title, "Confirm", "archive", { id })));
+    if (state.sessions.some((session) => session.taskId === id && session.endedAt)) {
+      actions.append(button("Correct session time", () => correctDuration(task)));
+    }
+    body.append(actions);
   });
 }
 
-function togglePriority(id) {
-  return commit((next) => {
-    const task = next.tasks.find((item) => item.id === id); if (!task || task.bucket !== "today" || task.completedAt) return;
-    if (task.priority !== null) task.priority = null;
-    else { const priorities = next.tasks.filter((item) => item.priority !== null); if (priorities.length >= 3) throw new Error("You can choose up to three priorities."); task.priority = priorities.length; }
-    task.updatedAt = nowIso(); normalizePriorities(next);
+function confirmAction(title, description, label, command, input) {
+  showDialog(title, (body) => body.append(element("p", description, "prose")), {
+    label, submit: () => mutate(command, input),
   });
 }
 
-function movePriority(id, direction) {
-  return commit((next) => {
-    const list = next.tasks.filter((item) => item.priority !== null).sort((a, b) => a.priority - b.priority);
-    const index = list.findIndex((item) => item.id === id); const target = list[index + direction]; if (!target) return;
-    [list[index].priority, target.priority] = [target.priority, list[index].priority];
+function triageDialog(task) {
+  let project;
+  let date;
+  let context;
+  showDialog("Triage task", (body) => {
+    body.append(element("p", task.title, "prose"));
+    project = field(body, "Project", { options: projectOptions(task.projectId), value: task.projectId, required: true });
+    context = field(body, "Context", { type: "textarea", value: task.context, max: 4000 });
+    date = field(body, "Scheduled date", { type: "date", value: task.date, required: task.type === "follow-up" });
+    if (task.type === "standard") body.append(element("p", "Leave the date empty to accept as Unscheduled.", "muted"));
+    appendLinks(body, task.references);
+  }, { label: "Accept", submit: () => mutate("accept", { id: task.id, projectId: project.value, context: context.value, date: date.value || null }) });
+}
+
+function startButton(task) {
+  const label = execution(state, task) === "Suspended" ? "Resume" : "Start";
+  return button(label, () => {
+    if (activeSession(state)) checkpointDialog("switch", task);
+    else if (dialog.open) confirmAction(`${label} task`, task.title, label, "start", { id: task.id });
+    else void run("start", { id: task.id });
+  }, { key: `start-${task.id}`, fallback: `task-${task.id}` });
+}
+
+function checkpointFields(parent, entry, reason = false) {
+  const values = {
+    progress: field(parent, "Where have you got to?", { type: "textarea", value: entry?.progress, max: 4000 }),
+    nextAction: field(parent, "What is your next move?", { type: "textarea", value: entry?.nextAction, max: 4000 }),
+    context: field(parent, "Additional context (optional)", { type: "textarea", value: entry?.context, max: 4000 }),
+  };
+  if (reason) values.reason = field(parent, "Suspension reason (optional)", { value: entry?.reason });
+  return () => ({ reason: "", ...readFields(values) });
+}
+
+function checkpointDialog(mode, target) {
+  const session = activeSession(state);
+  if (!session) return;
+  const task = state.tasks.find((item) => item.id === session.taskId);
+  let read;
+  let readDependency;
+  const titles = { checkpoint: "Create checkpoint", suspend: "Suspend objective", switch: "Switch objective" };
+  const labels = { checkpoint: "Save checkpoint", suspend: "Save & suspend", switch: "Suspend & switch" };
+  showDialog(titles[mode], (body) => {
+    body.append(element("p", `${task.title} · ${projectName(task.projectId)} · ${duration(elapsed(state, task.id))}`, "muted"));
+    if (target) body.append(element("p", `Next objective: ${target.title}`, "prose"));
+    read = checkpointFields(body, latestCheckpoint(state, task), mode !== "checkpoint");
+    if (mode === "suspend") {
+      const select = field(body, "Blocking dependency (optional)", {
+        options: [["", "None"], ["new", "Create a dependency"], ...state.dependencies.filter((item) => !item.resolvedAt)
+          .map((item) => [item.id, item.title])],
+      });
+      const fields = element("div", "", "form-content");
+      body.append(fields);
+      let readNew;
+      select.onchange = () => {
+        fields.replaceChildren();
+        if (select.value === "new") readNew = dependencyFields(fields, {}, false);
+      };
+      readDependency = () => select.value === "new" ? readNew() : select.value ? { id: select.value } : null;
+    }
+  }, {
+    label: labels[mode],
+    submit: () => mode === "switch"
+      ? mutate("start", { id: target.id, previousSessionId: session.id, checkpoint: read() })
+      : mutate(mode, { sessionId: session.id, checkpoint: read(), dependency: readDependency?.() }),
   });
 }
 
-function normalizePriorities(next) {
-  next.tasks.filter((item) => item.priority !== null && !item.archived && !item.completedAt && item.bucket === "today").sort((a, b) => a.priority - b.priority).forEach((item, index) => { item.priority = index; });
-  next.tasks.filter((item) => item.archived || item.completedAt || item.bucket !== "today").forEach((item) => { item.priority = null; });
-}
-
-function normalizePositions(next, bucket) {
-  next.tasks.filter((item) => !item.archived && item.bucket === bucket).sort((a, b) => a.position - b.position).forEach((item, index) => { item.position = index; });
-}
-
-function archiveRecord(collection, id) {
-  return commit((next) => {
-    const record = next[collection].find((item) => item.id === id); if (!record) return;
-    record.archived = true; record.updatedAt = nowIso(); if (collection === "tasks") { record.priority = null; normalizePriorities(next); } if (next.settings.selectedProjectId === id) next.settings.selectedProjectId = null;
+function completeDialog(task) {
+  let finalNote;
+  showDialog("Complete task", (body) => {
+    body.append(element("p", task.title, "prose"));
+    if (activeSession(state)?.taskId === task.id) {
+      finalNote = field(body, "Final note (optional)", { type: "textarea", max: 4000 });
+    }
+  }, {
+    label: "Done",
+    submit: () => mutate("complete", {
+      id: task.id, checkpoint: finalNote ? { progress: finalNote.value, nextAction: "", context: "", reason: "" } : null,
+    }),
   });
 }
 
-function restoreRecord(collection, id) { return commit((next) => { const record = next[collection].find((item) => item.id === id); if (record) { record.archived = false; record.updatedAt = nowIso(); } }); }
+function repeatReview(task) {
+  let date;
+  let note;
+  showDialog("Record review & reschedule", (body) => {
+    body.append(element("p", task.title, "prose"));
+    date = field(body, "Next review date", { type: "date", required: true });
+    note = field(body, "Review notes", { type: "textarea", max: 4000 });
+  }, { label: "Save review", submit: () => mutate("repeatReview", { id: task.id, date: date.value, note: note.value }) });
+}
 
-function selectProject(id) { return commit((next) => { next.settings.selectedProjectId = id; }); }
-
-function reorderProject(id, direction) {
-  return commit((next) => {
-    const projects = next.projects.filter((project) => !project.archived).sort((a, b) => a.position - b.position);
-    const index = projects.findIndex((project) => project.id === id); const target = projects[index + direction]; if (!target) return;
-    [projects[index].position, target.position] = [target.position, projects[index].position];
-    projects[index].updatedAt = nowIso(); target.updatedAt = nowIso();
+function dependencyFields(parent, dependency = {}, withTasks = true) {
+  const fields = {
+    title: field(parent, "Dependency title", { value: dependency.title, required: true }),
+    owner: field(parent, "Owner (optional)", { value: dependency.owner }),
+    context: field(parent, "Context", { type: "textarea", value: dependency.context, max: 4000 }),
+    expectedDate: field(parent, "Expected resolution (optional)", { type: "date", value: dependency.expectedDate }),
+  };
+  const choices = [];
+  if (withTasks) {
+    const box = element("fieldset", "", "checkbox-list");
+    box.append(element("legend", "Tasks this dependency blocks"));
+    const items = state.tasks.filter((item) => dependency.taskIds?.includes(item.id) ||
+      (outstanding(item) && item.id !== activeSession(state)?.taskId));
+    if (!items.length) box.append(element("p", "Create a task before adding a blocker.", "muted"));
+    for (const task of items) {
+      const label = element("label");
+      const check = element("input");
+      check.type = "checkbox";
+      check.value = task.id;
+      check.checked = dependency.taskIds?.includes(task.id) ?? false;
+      label.append(check, element("span", `${task.title} · ${projectName(task.projectId)}`));
+      box.append(label);
+      choices.push(check);
+    }
+    parent.append(box);
+  }
+  const references = referenceEditor(parent, dependency.references);
+  return () => ({
+    ...readFields(fields), id: dependency.id, expectedDate: fields.expectedDate.value || null, references: references(),
+    taskIds: choices.filter((choice) => choice.checked).map((choice) => choice.value),
   });
 }
 
-function openProject(project = null) {
-  elements.projectForm.reset(); clear(elements.contextFields);
-  elements.projectId.value = project?.id ?? ""; elements.projectName.value = project?.name ?? ""; elements.projectColor.value = project?.color ?? "#5b57d9"; elements.projectSummary.value = project?.summary ?? "";
-  $("#project-dialog-title").textContent = project ? "Edit project" : "Add project";
-  for (const field of project?.fields ?? []) addContextField(field);
-  elements.projectDialog.showModal(); elements.projectName.focus();
-}
-
-function addContextField(field = { label: "", value: "" }) {
-  const row = el("div", "context-field");
-  const label = document.createElement("input"); label.placeholder = "Label"; label.maxLength = 500; label.value = field.label;
-  const value = document.createElement("input"); value.placeholder = "Value or https:// link"; value.maxLength = 2000; value.value = field.value;
-  const remove = button("×", "Remove context field", "icon-button"); remove.type = "button"; remove.addEventListener("click", () => row.remove());
-  row.append(label, value, remove); elements.contextFields.append(row); label.focus();
-}
-
-async function handleProjectSubmit(event) {
-  if (event.submitter?.value === "cancel") return;
-  event.preventDefault();
-  const name = elements.projectName.value.trim(); if (!name) return;
-  const fields = [...elements.contextFields.querySelectorAll(".context-field")].map((row) => ({ label: row.children[0].value.trim(), value: row.children[1].value.trim() })).filter((field) => field.label && field.value);
-  const saved = await commit((next) => {
-    const existing = next.projects.find((project) => project.id === elements.projectId.value);
-    if (existing) { existing.name = name; existing.color = elements.projectColor.value; existing.summary = elements.projectSummary.value.trim(); existing.fields = fields; existing.updatedAt = nowIso(); }
-    else { const project = { id: makeId(), name, color: elements.projectColor.value, summary: elements.projectSummary.value.trim(), fields, archived: false, position: next.projects.filter((item) => !item.archived).length, createdAt: nowIso(), updatedAt: nowIso() }; next.projects.push(project); next.settings.selectedProjectId = project.id; }
-  });
-  if (saved) elements.projectDialog.close();
-}
-
-function setTimerMode(mode) { return commit((next) => { if (next.timer.status !== "idle") return; next.timer.mode = mode; next.timer.elapsedMs = 0; }); }
-
-function toggleTimer() {
-  return commit((next) => {
-    const timer = next.timer;
-    if (timer.status === "running") { timer.elapsedMs = timerElapsed(timer); timer.startedAt = null; timer.status = "paused"; }
-    else { if (timer.status === "idle") { timer.label = elements.timerLabel.value.trim(); timer.durationMs = Math.max(1, Math.min(480, Number(elements.timerMinutes.value) || 25)) * 60_000; timer.elapsedMs = 0; } timer.startedAt = nowIso(); timer.status = "running"; }
+function dependencyDetail(id) {
+  const dependency = state.dependencies.find((item) => item.id === id);
+  showDialog(dependency.title, (body) => {
+    const details = [dependency.owner, dependency.resolvedAt ? "Resolved" : blockerSummary({ ...dependency, owner: "" })];
+    if (dependency.expectedDate) details.push(`Expected ${displayDate(dependency.expectedDate)}`);
+    body.append(element("p", details.filter(Boolean).join(" · "), "muted"));
+    if (dependency.context) body.append(element("p", dependency.context, "prose"));
+    if (dependency.resolution) body.append(element("p", dependency.resolution, "prose"));
+    appendLinks(body, dependency.references);
+    body.append(element("h3", dependency.resolvedAt ? "Related tasks" : "Blocking"));
+    for (const task of state.tasks.filter((item) => dependency.taskIds.includes(item.id))) {
+      body.append(rowButton(task.title, projectName(task.projectId), () => taskDetail(task.id)));
+    }
+    const reviews = state.tasks.filter((item) => item.reviewDependencyId === id && outstanding(item));
+    if (reviews.length) body.append(element("h3", dependency.resolvedAt ? "Follow-ups to review or cancel" : "Follow-ups"));
+    for (const task of reviews) {
+      body.append(rowButton(task.title, displayDate(task.date), () => taskDetail(task.id)));
+    }
+    const actions = element("div", "", "actions");
+    actions.append(button("Edit dependency", () => {
+      let read;
+      showDialog("Edit dependency", (editor) => { read = dependencyFields(editor, dependency); },
+        { submit: () => mutate("saveDependency", read()) });
+    }));
+    if (dependency.resolvedAt) {
+      actions.append(button("Reopen dependency", () => confirmAction("Reopen dependency", dependency.title,
+        "Reopen", "reopenDependency", { id })));
+    } else {
+      actions.append(button("Schedule follow-up", () => scheduleReview(dependency)),
+        button("Resolve", () => resolveDependency(dependency), { kind: "button primary" }));
+    }
+    body.append(actions);
   });
 }
 
-function stopTimer() { return commit((next) => { next.timer.status = "idle"; next.timer.startedAt = null; next.timer.elapsedMs = 0; }); }
-function resetTimer() { return commit((next) => { next.timer.status = "idle"; next.timer.startedAt = null; next.timer.elapsedMs = 0; next.timer.label = ""; }); }
-
-function exportBackup() {
-  const blob = new Blob([JSON.stringify(createBackup(state), null, 2)], { type: "application/json" });
-  const url = URL.createObjectURL(blob); const link = document.createElement("a"); link.href = url; link.download = `local-state-backup-${localDate()}.json`; link.click(); URL.revokeObjectURL(url);
-  showNotice("Backup exported.");
+function resolveDependency(dependency) {
+  let resolution;
+  showDialog("Resolve dependency", (body) => {
+    body.append(element("p", dependency.title, "prose"));
+    resolution = field(body, "Resolution notes (optional)", { type: "textarea", max: 4000 });
+    const reviews = state.tasks.filter((task) => outstanding(task) && task.reviewDependencyId === dependency.id);
+    if (reviews.length) {
+      body.append(element("p", "Linked follow-ups remain scheduled. Review or cancel them explicitly.", "muted"));
+      for (const task of reviews) body.append(rowButton(task.title, displayDate(task.date), () => taskDetail(task.id)));
+    }
+  }, {
+    label: "Resolve",
+    submit: () => mutate("resolveDependency", { id: dependency.id, resolution: resolution.value }).then(() => {
+      if (state.tasks.some((task) => outstanding(task) && task.reviewDependencyId === dependency.id)) {
+        notice("Dependency resolved. Linked follow-ups can be reviewed or cancelled in Settings.");
+      }
+    }),
+  });
 }
 
-async function importBackup() {
-  const file = elements.importData.files?.[0]; elements.importData.value = ""; if (!file) return;
-  if (file.size > 2_000_000) return showNotice("Backup is larger than 2 MB.", true);
-  let imported;
-  try { imported = parseBackup(await file.text()); } catch (error) { return showNotice(messageOf(error), true); }
-  if (!confirm("Replace the current Local State data with this backup? This cannot be undone unless you export the current data first.")) return;
-  try { await saveState(imported); state = imported; render(); showNotice("Backup restored."); } catch (error) { showNotice(messageOf(error), true); }
+function scheduleReview(dependency) {
+  let read;
+  const task = affected(dependency)[0];
+  showDialog("Schedule dependency follow-up", (body) => {
+    read = taskFields(body, {
+      type: "follow-up", title: `Review ${dependency.title}`.slice(0, 500),
+      projectId: task?.projectId, reviewDependencyId: dependency.id,
+    });
+  }, { label: "Schedule", submit: () => mutate("saveTask", read()) });
 }
 
-async function resetAllData() {
-  if (!confirm("Delete all Local State data on this device? This cannot be undone.")) return;
-  try { await deleteState(); state = createDefaultState(); await saveState(state); render(); elements.settingsDialog.close(); showNotice("All Local State data was deleted."); } catch (error) { showNotice(messageOf(error), true); }
+function correctDuration(task) {
+  let session;
+  let seconds;
+  let reason;
+  const sessions = state.sessions.filter((item) => item.taskId === task.id && item.endedAt);
+  showDialog("Correct session time", (body) => {
+    session = field(body, "Session", { options: sessions.map((item) => [
+      item.id, `${new Date(item.startedAt).toLocaleString()} · ${duration(item.durationMs)}`,
+    ]), value: sessions.at(-1).id });
+    seconds = field(body, "Correct duration (seconds)", { type: "number", required: true });
+    seconds.min = 0;
+    seconds.step = "0.001";
+    session.onchange = () => { seconds.value = sessions.find((item) => item.id === session.value).durationMs / 1000; };
+    session.onchange();
+    reason = field(body, "Reason for correction", { required: true });
+  }, {
+    submit: () => mutate("correctDuration", { id: session.value, durationMs: Math.round(seconds.valueAsNumber * 1000), reason: reason.value }),
+  });
 }
 
-function showNotice(message, error = false) {
-  clearTimeout(noticeTimer); elements.notice.textContent = message; elements.notice.hidden = false; elements.notice.classList.toggle("is-error", error);
-  noticeTimer = setTimeout(() => { elements.notice.hidden = true; }, error ? 7000 : 3000);
+function settings() {
+  showDialog("Settings and archives", (body) => {
+    const actions = element("div", "", "actions");
+    actions.append(
+      button("Export backup", () => void exportFile("backup")),
+      button("Export activity (JSONL)", () => void exportFile("journal")),
+      button("Import backup", () => $("#import-data").click()),
+      button("Delete all data", resetDialog, { kind: "button danger" }),
+    );
+    body.append(actions, element("h3", "Completed, dismissed and archived tasks"));
+    const archive = element("div");
+    listInto(archive, state.tasks.filter((task) => !outstanding(task)),
+      (task) => rowButton(task.title, projectName(task.projectId), () => taskDetail(task.id)), "No archived or finished work.");
+    body.append(archive, element("h3", "Resolved and inactive dependencies"));
+    const inactive = element("div");
+    listInto(inactive, state.dependencies.filter((dependency) => dependency.resolvedAt || !affected(dependency).length),
+      (dependency) => rowButton(dependency.title, dependency.resolvedAt ? "Resolved" : "No outstanding tasks",
+        () => dependencyDetail(dependency.id)), "No inactive dependencies.");
+    body.append(inactive);
+  });
 }
 
-function fatal(error) {
-  document.body.textContent = "Local State could not start. ";
-  const message = document.createElement("span"); message.textContent = messageOf(error); document.body.append(message);
+async function exportFile(kind) {
+  try {
+    await flushScratch();
+    await pending;
+    const backup = kind === "backup";
+    const raw = backup ? createBackup(state) : journalJsonl(state);
+    const url = URL.createObjectURL(new Blob([raw], { type: backup ? "application/json" : "application/x-ndjson" }));
+    const link = element("a");
+    link.href = url;
+    link.download = `local-state-${kind}-${localDate()}.${backup ? "json" : "jsonl"}`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  } catch (error) {
+    formError.textContent = error.message;
+    formError.hidden = false;
+  }
 }
 
-function el(tag, className = "", text = "") { const node = document.createElement(tag); if (className) node.className = className; if (text) node.textContent = text; return node; }
-function button(text, label, className = "button") { const node = el("button", className, text); node.type = "button"; node.setAttribute("aria-label", label); return node; }
-function option(label, value) { const node = el("option", "", label); node.value = value; return node; }
-function clear(node) { node.replaceChildren(); }
-function empty(node, text) { node.append(el("p", "empty-state", text)); }
-function messageOf(error) { return error instanceof Error ? error.message : "Something went wrong."; }
-function localDate() { const now = new Date(); return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`; }
-function formatDate(value) { return new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" }).format(new Date(`${value}T12:00:00`)); }
-function formatDuration(value) { const total = Math.max(0, Math.floor(value / 1000)); const hours = Math.floor(total / 3600); const minutes = Math.floor((total % 3600) / 60); const seconds = total % 60; return hours ? `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}` : `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`; }
+async function importBackup(event) {
+  const file = event.target.files?.[0];
+  event.target.value = "";
+  if (!file) return;
+  try {
+    if (file.size > BACKUP_BYTES) throw new Error("Backup exceeds the 64 MB limit.");
+    const imported = parseBackup(await file.text());
+    showDialog("Replace workspace from backup", (body) => {
+      body.append(element("p", "This replaces all current data, including task history and notes. Export a backup first if you need to keep it."));
+    }, { label: "Replace workspace", submit: () => replaceWorkspace(imported) });
+  } catch (error) {
+    formError.textContent = error.message;
+    formError.hidden = false;
+  }
+}
+
+function resetDialog() {
+  showDialog("Delete all Local State data", (body) => {
+    body.append(element("p", "This permanently removes the workspace, including sessions, activity, and notes."));
+  }, { label: "Delete all data", submit: () => replaceWorkspace(createDefaultState()) });
+}
+
+function replaceWorkspace(next) {
+  clearTimeout(scratchTimer);
+  return enqueue(async () => {
+    const replacement = execute(structuredClone(next), "expire");
+    await saveState(replacement);
+    state = replacement;
+    workspaceId = null;
+    selectedBucket = "today";
+    scratch.value = state.scratchPad;
+    savedRevision = scratchRevision;
+    $("#notes-status").textContent = "Autosaved";
+    render();
+  });
+}
