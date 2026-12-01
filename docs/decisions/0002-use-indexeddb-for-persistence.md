@@ -5,11 +5,11 @@ Date: 2026-11-30
 
 ## Context
 
-Daybook stores structured, related collections including ordered tasks, actions, projects, settings, scratch text, and active timer state. Records must persist across restarts, evolve through schema versions, and be exported and restored reliably. `localStorage` is synchronous, string-only, and poorly suited to transactional structured data.
+Local State stores structured, related collections including ordered tasks, actions, projects, settings, scratch text, and active timer state. Records must persist across restarts, evolve through schema versions, and be exported and restored reliably. `localStorage` is synchronous, string-only, and poorly suited to transactional structured data.
 
 ## Decision
 
-Daybook will use browser-managed IndexedDB as its primary datastore. It will store one record containing one versioned application-state document. UI components will use application commands rather than access IndexedDB directly.
+Local State will use browser-managed IndexedDB as its primary datastore. It will store one record containing one versioned application-state document. UI components will use application commands rather than access IndexedDB directly.
 
 The state document will use integer schema versions and tested forward migrations. Each successful command will save the complete valid document atomically. JSON files will provide user-initiated backup and restore but will not be the live datastore.
 

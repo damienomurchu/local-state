@@ -4,7 +4,7 @@ The original project brief has been preserved here as text rather than as a scre
 
 Create a static web application that can be installed or opened like a native application on macOS and launched quickly with a Raycast hotkey.
 
-Daybook should act as a personal dashboard and working memory for:
+Local State should act as a personal dashboard and working memory for:
 
 - To-dos and priorities
 - Manually curated task buckets, including Today and Tomorrow

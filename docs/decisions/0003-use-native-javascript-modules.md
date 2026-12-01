@@ -5,7 +5,7 @@ Date: 2026-11-30
 
 ## Context
 
-ADR 0000 originally selected TypeScript, but the repository has no compiler and the implementation must introduce no dependencies. Daybook is small enough to remain understandable with standards-only modules, focused tests, and JSDoc where types materially aid maintenance.
+ADR 0000 originally selected TypeScript, but the repository has no compiler and the implementation must introduce no dependencies. Local State is small enough to remain understandable with standards-only modules, focused tests, and JSDoc where types materially aid maintenance.
 
 ## Decision
 

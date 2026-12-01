@@ -1,9 +1,9 @@
-# Daybook architecture
+# Local State architecture
 
 Status: Initial architecture baseline  
 Last updated: 2026-11-30
 
-This document describes how Daybook should satisfy the behaviour in `product-spec.md`. It is governed by accepted records in `docs/decisions/`, particularly ADR 0000.
+This document describes how Local State should satisfy the behaviour in `product-spec.md`. It is governed by accepted records in `docs/decisions/`, particularly ADR 0000.
 
 ## 1. Architectural drivers
 
@@ -18,11 +18,11 @@ This document describes how Daybook should satisfy the behaviour in `product-spe
 
 ## 2. System context
 
-Daybook is a client-only application composed of local static assets written as HTML, CSS, and browser-native JavaScript modules. It uses a browser-managed local database and requires no compilation or bundling step.
+Local State is a client-only application composed of local static assets written as HTML, CSS, and browser-native JavaScript modules. It uses a browser-managed local database and requires no compilation or bundling step.
 
 ```text
 ┌──────────────┐       uses       ┌─────────────────────────────┐
-│ Single user  │ ───────────────▶ │ Daybook on macOS            │
+│ Single user  │ ───────────────▶ │ Local State on macOS         │
 └──────────────┘                  │                             │
                                   │ UI + domain + persistence   │
                                   └──────────────┬──────────────┘
@@ -66,7 +66,7 @@ IndexedDB is the primary datastore. It contains one record holding one versioned
 - Scratch-pad text
 - Active timer state
 
-The state document is loaded into memory when Daybook starts. Each successful domain command produces a valid new state and saves the complete document atomically. The expected dataset is small enough that whole-document persistence is preferred over multiple stores, repositories, or cross-store transactions.
+The state document is loaded into memory when Local State starts. Each successful domain command produces a valid new state and saves the complete document atomically. The expected dataset is small enough that whole-document persistence is preferred over multiple stores, repositories, or cross-store transactions.
 
 All user-created entities use stable generated identifiers and include creation/update metadata. Dates used as calendar values should use an unambiguous local-date representation (`YYYY-MM-DD`); event instants should be stored as ISO 8601 timestamps.
 
@@ -85,7 +85,7 @@ Commands that affect multiple views must produce one internally consistent state
 
 Optimistic UI updates may be used, but a failed write must be surfaced and reconciled without silently losing the user's visible input. Scratch-pad persistence should be debounced to avoid a write on every keystroke.
 
-Version one supports one active Daybook instance. Concurrent-window synchronization and conflict resolution are out of scope.
+Version one supports one active Local State instance. Concurrent-window synchronization and conflict resolution are out of scope.
 
 ## 6. Timer recovery
 
@@ -150,7 +150,7 @@ The exact installation approach remains an implementation decision. Candidates i
 
 ## 10. Security and privacy
 
-Daybook does not handle data classified as confidential by the user, but should still minimize exposure:
+Local State does not handle data classified as confidential by the user, but should still minimize exposure:
 
 - No telemetry or remote error reporting
 - No remote previews for project links
@@ -165,11 +165,11 @@ Daybook does not handle data classified as confidential by the user, but should 
 
 Exported backup files are outside browser storage and become the user's responsibility once downloaded.
 
-Application-level encryption is out of scope. Daybook relies on the macOS account, browser profile, and device-level disk protection; exported JSON backups are unencrypted plain text.
+Application-level encryption is out of scope. Local State relies on the macOS account, browser profile, and device-level disk protection; exported JSON backups are unencrypted plain text.
 
 ## 11. Dependency policy
 
-Daybook has zero third-party runtime dependencies by default. Standard browser APIs provide persistence, identifiers, dates, file selection and download, keyboard events, themes, and timer primitives. Adding a runtime dependency requires a separate accepted architecture decision.
+Local State has zero third-party runtime dependencies by default. Standard browser APIs provide persistence, identifiers, dates, file selection and download, keyboard events, themes, and timer primitives. Adding a runtime dependency requires a separate accepted architecture decision.
 
 Development dependencies must be few, pinned through the committed lockfile, and justified by a material correctness or verification benefit. The initial implementation should avoid dependencies for state management, routing, dates, IndexedDB, icons, capture parsing, Markdown, rich text, drag and drop, CSS frameworks, component libraries, dialogs, toasts, or animation.
 

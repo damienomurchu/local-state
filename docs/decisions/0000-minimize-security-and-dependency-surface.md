@@ -5,11 +5,11 @@ Date: 2026-11-30
 
 ## Context
 
-Daybook is a personal, offline application for one user on one Mac. Its functionality can be implemented with standard browser capabilities. Frameworks, desktop wrappers, remote services, and broad dependency trees would add supply-chain, update, and security obligations disproportionate to the product.
+Local State is a personal, offline application for one user on one Mac. Its functionality can be implemented with standard browser capabilities. Frameworks, desktop wrappers, remote services, and broad dependency trees would add supply-chain, update, and security obligations disproportionate to the product.
 
 ## Decision
 
-Daybook will favor the smallest browser-native implementation that satisfies the product specification:
+Local State will favor the smallest browser-native implementation that satisfies the product specification:
 
 - Plain HTML, CSS, and browser-native modules
 - No backend, account, telemetry, synchronization, Electron, Tauri, or runtime network dependency

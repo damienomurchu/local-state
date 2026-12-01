@@ -1,6 +1,8 @@
-# Daybook
+# Local State
 
-Daybook is a private, offline working-memory dashboard for one person on one Mac. It brings manually curated tasks, priorities, asks and follow-ups, project context, a scratch pad, and a focus timer into one calm, keyboard-friendly overview.
+**Your Working Memory**
+
+Local State is a private, offline working-memory dashboard for one person on one Mac. It brings manually curated tasks, priorities, asks and follow-ups, project context, a scratch pad, and a focus timer into one calm, keyboard-friendly overview.
 
 The dependency-free baseline application is implemented. It stores its complete state locally in IndexedDB and can be installed for offline use by a supporting browser.
 
@@ -16,7 +18,7 @@ The dependency-free baseline application is implemented. It stores its complete 
 
 ## Run locally
 
-Daybook requires no package installation or build step.
+Local State requires no package installation or build step.
 
 ```sh
 npm start

@@ -1,15 +1,15 @@
-# Daybook product specification
+# Local State product specification
 
 Status: Draft baseline for version one  
 Last updated: 2026-11-30
 
-This document is the authoritative description of Daybook's version-one product behaviour. Requirement keywords **must**, **should**, and **may** indicate required, recommended, and optional behaviour respectively.
+This document is the authoritative description of Local State's version-one product behaviour. Requirement keywords **must**, **should**, and **may** indicate required, recommended, and optional behaviour respectively.
 
 ## 1. Product summary
 
-Daybook is a personal working-memory dashboard for one user on one Mac. It provides a single place to shape the working day, capture incoming thoughts and asks, maintain concise project context, write temporary notes, and run a focus timer.
+Local State is a personal working-memory dashboard for one user on one Mac. It provides a single place to shape the working day, capture incoming thoughts and asks, maintain concise project context, write temporary notes, and run a focus timer.
 
-Daybook is intentionally not an automated planner. It preserves the user's manual choices and provides calm visibility without demanding attention.
+Local State is intentionally not an automated planner. It preserves the user's manual choices and provides calm visibility without demanding attention.
 
 ## 2. Goals
 
@@ -44,7 +44,7 @@ The interface should inform rather than alarm. No item should demand attention m
 
 ### DP-02 — Manual intent is authoritative
 
-Daybook must not move, promote, archive, or reprioritize records based on elapsed calendar time. The user's organization remains unchanged until the user changes it.
+Local State must not move, promote, archive, or reprioritize records based on elapsed calendar time. The user's organization remains unchanged until the user changes it.
 
 ### DP-03 — One working surface
 
@@ -127,7 +127,7 @@ Acceptance criteria:
 
 - A task can be moved between any two buckets.
 - A task's position in the destination bucket can be reordered manually and persists.
-- Closing and reopening Daybook preserves every task's bucket and order.
+- Closing and reopening Local State preserves every task's bucket and order.
 - A task left in Today overnight remains in Today.
 
 ### TASK-03 — Completion
@@ -140,7 +140,7 @@ The user must be able to archive active or completed tasks. Archival and complet
 
 ### TASK-05 — End-of-day review
 
-Daybook must support a manual end-of-day workflow in which the user reviews Today and chooses to complete, move, or archive each unfinished item. It must not require every item to be resolved before the application closes.
+Local State must support a manual end-of-day workflow in which the user reviews Today and chooses to complete, move, or archive each unfinished item. It must not require every item to be resolved before the application closes.
 
 ### PRI-01 — Top priorities
 
@@ -186,7 +186,7 @@ A project must contain a stable identifier, name, colour, archive state, manual 
 
 Each project must support an ordered list of context fields. Every context field contains a user-defined label and value. Different projects may use different labels and different numbers of fields.
 
-Values explicitly entered as `https:` or `http:` web links should be presented as links and opened using safe external-navigation behaviour. Other URL schemes must remain plain text. Daybook must not fetch remote content to preview them.
+Values explicitly entered as `https:` or `http:` web links should be presented as links and opened using safe external-navigation behaviour. Other URL schemes must remain plain text. Local State must not fetch remote content to preview them.
 
 ### PROJ-03 — Project lifecycle
 
@@ -200,7 +200,7 @@ Tasks, actions, scratch notes, and timer sessions must not require a project ass
 
 ### NOTE-01 — Single global pad
 
-Daybook must provide one global plain-text scratch pad. It must save automatically and restore its latest persisted contents after refresh or restart.
+Local State must provide one global plain-text scratch pad. It must save automatically and restore its latest persisted contents after refresh or restart.
 
 ### NOTE-02 — Editing safety
 
@@ -210,7 +210,7 @@ Autosaving should be debounced and must not cause visible focus loss or cursor m
 
 ### CAP-01 — Global capture command
 
-The user must be able to open Quick Capture with a documented keyboard shortcut from anywhere in Daybook. The shortcut must work when no modal interaction is already active.
+The user must be able to open Quick Capture with a documented keyboard shortcut from anywhere in Local State. The shortcut must work when no modal interaction is already active.
 
 ### CAP-02 — Free-text first
 
@@ -250,9 +250,9 @@ An active or paused timer must recover correctly after a refresh, application cl
 
 Acceptance criteria:
 
-- A running count-up timer includes elapsed time while Daybook is closed.
+- A running count-up timer includes elapsed time while Local State is closed.
 - A running countdown reflects elapsed time after sleep or closure and does not display a negative duration.
-- A paused timer does not accumulate time while Daybook is closed.
+- A paused timer does not accumulate time while Local State is closed.
 - Stopping or resetting clears persisted active-timer state.
 
 ### TIMER-05 — No session history
@@ -275,7 +275,7 @@ The user must be able to export all persisted user data as one versioned JSON ba
 
 ### DATA-04 — Import and restore
 
-The user must be able to select and restore a compatible Daybook JSON backup. Before replacing existing data, the interface must explain the effect and require confirmation. Invalid or unsupported files must leave existing data unchanged.
+The user must be able to select and restore a compatible Local State JSON backup. Before replacing existing data, the interface must explain the effect and require confirmation. Invalid or unsupported files must leave existing data unchanged.
 
 ### DATA-05 — No backup prompts
 
@@ -283,7 +283,7 @@ Version one must not periodically prompt the user to create a backup.
 
 ### DATA-06 — Delete all data
 
-The user must be able to delete all Daybook data for testing or recovery. The control must require deliberate confirmation, clearly state that the operation is destructive, and must not be triggerable by a single accidental keystroke.
+The user must be able to delete all Local State data for testing or recovery. The control must require deliberate confirmation, clearly state that the operation is destructive, and must not be triggerable by a single accidental keystroke.
 
 ### DATA-07 — Retention
 

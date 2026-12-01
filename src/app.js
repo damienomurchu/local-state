@@ -268,7 +268,7 @@ function renderArchives() {
 function openCapture(type = "task", action = null) {
   elements.captureForm.reset();
   editingActionId = action?.id ?? null;
-  $("#capture-title").textContent = action ? "Edit action" : "Add to Daybook";
+  $("#capture-title").textContent = action ? "Edit action" : "Add to Local State";
   elements.captureType.disabled = Boolean(action);
   elements.captureType.value = type;
   elements.captureBucket.value = state.settings.selectedBucket;
@@ -451,7 +451,7 @@ function resetTimer() { return commit((next) => { next.timer.status = "idle"; ne
 
 function exportBackup() {
   const blob = new Blob([JSON.stringify(createBackup(state), null, 2)], { type: "application/json" });
-  const url = URL.createObjectURL(blob); const link = document.createElement("a"); link.href = url; link.download = `daybook-backup-${localDate()}.json`; link.click(); URL.revokeObjectURL(url);
+  const url = URL.createObjectURL(blob); const link = document.createElement("a"); link.href = url; link.download = `local-state-backup-${localDate()}.json`; link.click(); URL.revokeObjectURL(url);
   showNotice("Backup exported.");
 }
 
@@ -460,13 +460,13 @@ async function importBackup() {
   if (file.size > 2_000_000) return showNotice("Backup is larger than 2 MB.", true);
   let imported;
   try { imported = parseBackup(await file.text()); } catch (error) { return showNotice(messageOf(error), true); }
-  if (!confirm("Replace the current Daybook with this backup? This cannot be undone unless you export the current data first.")) return;
+  if (!confirm("Replace the current Local State data with this backup? This cannot be undone unless you export the current data first.")) return;
   try { await saveState(imported); state = imported; render(); showNotice("Backup restored."); } catch (error) { showNotice(messageOf(error), true); }
 }
 
 async function resetAllData() {
-  if (!confirm("Delete all Daybook data on this device? This cannot be undone.")) return;
-  try { await deleteState(); state = createDefaultState(); await saveState(state); render(); elements.settingsDialog.close(); showNotice("All Daybook data was deleted."); } catch (error) { showNotice(messageOf(error), true); }
+  if (!confirm("Delete all Local State data on this device? This cannot be undone.")) return;
+  try { await deleteState(); state = createDefaultState(); await saveState(state); render(); elements.settingsDialog.close(); showNotice("All Local State data was deleted."); } catch (error) { showNotice(messageOf(error), true); }
 }
 
 function showNotice(message, error = false) {
@@ -475,7 +475,7 @@ function showNotice(message, error = false) {
 }
 
 function fatal(error) {
-  document.body.textContent = "Daybook could not start. ";
+  document.body.textContent = "Local State could not start. ";
   const message = document.createElement("span"); message.textContent = messageOf(error); document.body.append(message);
 }
 

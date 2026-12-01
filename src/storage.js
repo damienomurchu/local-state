@@ -1,5 +1,6 @@
 import { createDefaultState, validateState } from "./model.js";
 
+// Retained so existing installations keep their local data after the product rename.
 const DATABASE = "daybook";
 const STORE = "state";
 const KEY = "current";
@@ -40,7 +41,7 @@ export async function deleteState() {
     const request = indexedDB.deleteDatabase(DATABASE);
     request.onsuccess = () => resolve();
     request.onerror = () => reject(request.error ?? new Error("Could not delete local data."));
-    request.onblocked = () => reject(new Error("Close other Daybook windows before deleting data."));
+    request.onblocked = () => reject(new Error("Close other Local State windows before deleting data."));
   });
 }
 

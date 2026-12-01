@@ -69,6 +69,6 @@ test("only http and https links are accepted", () => {
   assert.equal(safeWebUrl("https://example.com/path"), "https://example.com/path");
   assert.equal(safeWebUrl("http://localhost:4173"), "http://localhost:4173/");
   assert.equal(safeWebUrl("javascript:alert(1)"), null);
-  assert.equal(safeWebUrl("file:///tmp/daybook"), null);
+  assert.equal(safeWebUrl("file:///tmp/local-state"), null);
   assert.equal(safeWebUrl("not a url"), null);
 });

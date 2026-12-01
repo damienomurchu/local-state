@@ -1,4 +1,4 @@
-const CACHE = "daybook-v3";
+const CACHE = "local-state-v4";
 const ASSETS = ["./", "./index.html", "./styles.css", "./icon.svg", "./manifest.webmanifest", "./src/app.js", "./src/model.js", "./src/storage.js"];
 
 self.addEventListener("install", (event) => {

@@ -1,6 +1,6 @@
 {
-  "name": "Daybook",
-  "short_name": "Daybook",
+  "name": "Local State",
+  "short_name": "Local State",
   "description": "Your private, offline working memory.",
   "start_url": "./",
   "display": "standalone",

@@ -5,7 +5,7 @@ Date: 2026-11-30
 
 ## Context
 
-Daybook is a personal tool for one person on one Mac. It must work completely offline, does not need synchronization or collaboration, and should avoid operational infrastructure. All current functionality can be implemented locally.
+Local State is a personal tool for one person on one Mac. It must work completely offline, does not need synchronization or collaboration, and should avoid operational infrastructure. All current functionality can be implemented locally.
 
 ## Decision
 
@@ -15,9 +15,8 @@ All essential application assets will be available locally or through an offline
 
 ## Consequences
 
-- Daybook remains fast, private, and usable without connectivity.
+- Local State remains fast, private, and usable without connectivity.
 - There is no server to deploy, secure, monitor, or migrate.
 - Cross-device use and remote recovery are unavailable in version one.
 - Browser storage durability and manual backup/restore require careful treatment.
 - Any future synchronization feature will require a new architectural decision rather than being added implicitly.
-

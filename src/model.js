@@ -168,7 +168,7 @@ function validateSettings(value, projects) {
 
 export function createBackup(state) {
   return {
-    product: "daybook",
+    product: "local-state",
     formatVersion: 1,
     exportedAt: nowIso(),
     state: validateState(state),
@@ -181,7 +181,7 @@ export function parseBackup(raw) {
   try { value = JSON.parse(raw); } catch { throw new Error("Backup is not valid JSON."); }
   const backup = plainObject(value, "backup");
   exactKeys(backup, ["product", "formatVersion", "exportedAt", "state"], "backup");
-  if (backup.product !== "daybook") throw new Error("This is not a Daybook backup.");
+  if (backup.product !== "local-state" && backup.product !== "daybook") throw new Error("This is not a Local State backup.");
   integer(backup.formatVersion, "formatVersion", 1, 1);
   iso(backup.exportedAt, "exportedAt");
   return validateState(backup.state);

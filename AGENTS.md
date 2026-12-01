@@ -11,7 +11,7 @@ Do not duplicate requirements into this file. If implemented behaviour changes, 
 
 ## Product invariants
 
-- Daybook must remain usable without a network connection.
+- Local State must remain usable without a network connection.
 - Version one is personal, single-user, Mac-only, and local-first.
 - Implement with browser-native HTML, CSS, and JavaScript modules without a build step. Do not add accounts, cloud synchronization, a backend, telemetry, Electron, Tauri, or network-dependent runtime features.
 - Keep all production assets local. Add a service worker only if verified as necessary for reliable installed offline use, and keep its scope minimal.
