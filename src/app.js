@@ -15,6 +15,7 @@ import { deleteState, loadState, saveState } from "./storage.js";
 
 const $ = (selector) => document.querySelector(selector);
 const elements = {
+  dashboardColumn: $(".dashboard-column"),
   greeting: $("#greeting"), todayLabel: $("#today-label"), notice: $("#notice"),
   priorityList: $("#priority-list"), priorityCount: $("#priority-count"),
   bucketTabs: $("#bucket-tabs"), taskList: $("#task-list"),
@@ -33,6 +34,7 @@ const elements = {
 };
 
 let state;
+let maximizedCardButton;
 let scratchSaveTimer;
 let noticeTimer;
 let timerCompleting = false;
@@ -88,12 +90,39 @@ function bindEvents() {
   elements.importData.addEventListener("change", importBackup);
   $("#delete-data").addEventListener("click", resetAllData);
 
+  elements.dashboardColumn.querySelectorAll("[data-maximize]").forEach((button) => {
+    button.addEventListener("click", () => toggleCardSize(button));
+  });
+
   document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && maximizedCardButton && !event.repeat && !$("dialog[open]")) {
+      event.preventDefault();
+      toggleCardSize(maximizedCardButton);
+      return;
+    }
     if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
       event.preventDefault();
       openCapture();
     }
   });
+}
+
+function toggleCardSize(button) {
+  const panel = button.closest(".panel");
+  const isMaximized = maximizedCardButton !== button;
+  maximizedCardButton = isMaximized ? button : undefined;
+
+  elements.dashboardColumn.classList.toggle("is-maximized", isMaximized);
+  for (const card of elements.dashboardColumn.querySelectorAll(":scope > .panel")) {
+    card.hidden = isMaximized && card !== panel;
+  }
+
+  const heading = document.getElementById(panel.getAttribute("aria-labelledby")).textContent;
+  const label = isMaximized ? `Restore ${heading} (Escape)` : `Maximize ${heading}`;
+  button.setAttribute("aria-label", label);
+  button.title = label;
+  button.textContent = isMaximized ? "↙" : "⛶";
+  button.focus();
 }
 
 async function commit(change, options = {}) {

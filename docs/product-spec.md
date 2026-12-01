@@ -87,7 +87,7 @@ The overview must contain access to:
 - Scratch pad
 - Backup import and export
 
-On wide windows, one continuous right panel must run from the top of the overview to the bottom. It must contain only the focus timer at the top and the scratch pad below it. The scratch pad must fill the available space below the timer. The cards in the left column must expand to fill the available height and align with the bottom of the right panel. On narrower windows, the panel follows the main dashboard sections, with the timer still above the scratch pad.
+On wide windows, one continuous right panel must run from the top of the overview to the bottom. It must contain only the focus timer at the top and the scratch pad below it. The scratch pad must fill the available space below the timer. The left column must contain a two-by-two grid that fills the available height and aligns with the bottom of the right panel. Top priorities and Project context form the first row. Tasks and Actions & follow-ups form the second row. When the cards stack in a very narrow window, they must follow that same reading order. On narrower windows, the panel follows the main dashboard sections, with the timer still above the scratch pad.
 
 ### UI-02 — Input methods
 
@@ -96,6 +96,10 @@ All routine operations must be usable with a pointer. Frequent operations must a
 ### UI-03 — Visual direction
 
 The interface should be light, calm, spacious, and restrained despite its information density. Colour should primarily communicate project identity, selection, or subtle state—not decorate every status.
+
+### UI-04 — Maximize dashboard cards
+
+Each card in the left grid must have a keyboard- and pointer-accessible maximize control. Maximizing a card expands it into the space normally occupied by the four cards. The card's controls, the overview header, and the focus and notes panel remain available. Escape or the card's restore control must restore the grid and return focus to that card's maximize button. If a dialog is open, Escape dismisses the dialog first.
 
 ## 7. Tasks and priorities
 
