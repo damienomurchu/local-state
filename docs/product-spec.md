@@ -1,8 +1,8 @@
 # Local State product specification
 
-Status: Target for the next release
+Status: Current operational dashboard requirements
 
-Local State is a single-user operational dashboard for one Mac. It helps the user capture and order work, preserve project context, track commitments, and resume interrupted work. This document defines the product requirements. The [implementation specification](implementation-spec.md) details the workflows, design, and acceptance scenarios. The [accepted architecture decisions](decisions/) govern technical constraints. See the [README](../README.md) for the status of the runnable baseline.
+Local State is a single-user operational dashboard for one Mac. It helps the user capture and order work, preserve project context, track commitments, and resume interrupted work. This document defines the product requirements. The [implementation specification](implementation-spec.md) details the workflows, design, acceptance scenarios, and implementation status. The [accepted architecture decisions](decisions/) govern technical constraints. See the [README](../README.md) for how to run and use the app.
 
 ## Environment and scope
 

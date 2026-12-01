@@ -2,7 +2,7 @@
 
 ## Sources of truth
 
-- `docs/product-spec.md` defines the target product behaviour and scope. `docs/implementation-spec.md` provides the detailed design, workflows, and acceptance scenarios.
+- `docs/product-spec.md` defines the product behaviour and scope. `docs/implementation-spec.md` provides the detailed design, workflows, and acceptance scenarios.
 - `docs/architecture.md` describes the intended technical design.
 - Accepted records in `docs/decisions/` govern consequential technical choices and override conflicting architecture text. ADR 0000 sets the default constraints for all subsequent decisions.
 - Material in `docs/reference/` is contextual and visual guidance, not an authoritative or pixel-perfect specification.

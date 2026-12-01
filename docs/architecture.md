@@ -1,6 +1,6 @@
 # Local State architecture
 
-Status: Target architecture for the next release
+Status: Current browser-native architecture
 
 This document describes how Local State should satisfy the behaviour in `product-spec.md`. It is governed by accepted records in `docs/decisions/`, particularly ADR 0000.
 
@@ -94,7 +94,7 @@ Display the sum of completed intervals and the elapsed duration of the open inte
 
 ## 7. Quick Capture
 
-Use an on-demand dialog available through the in-app shortcut and a pointer entry point. Validate the selected record type and its metadata before committing. A task requires a valid project, a follow-up also requires a concrete date, and a blocking dependency requires affected tasks. If shorthand is retained, show the interpretation and preserve unknown text.
+Use an on-demand dialog available through the in-app shortcut and a pointer entry point. Validate the selected record type and its metadata before committing. A task requires a valid project, a follow-up also requires a concrete date, and a blocking dependency requires affected tasks. The dialog uses explicit fields for type and metadata.
 
 ## 8. Backup format and restore
 
@@ -104,16 +104,16 @@ An export is a UTF-8 JSON document containing:
 - Export-format version
 - State-schema version
 - Export timestamp
-- All persisted records and settings, including sessions, checkpoints, relationships, and the journal
+- The complete workspace, including notes, records, sessions, checkpoints, relationships, and the journal
 
 Restore occurs in phases:
 
 1. Read without mutating current data.
 2. Parse and validate product identity, versions, and record shapes.
-3. Migrate the import in memory if a supported older format requires it.
+3. Reject unsupported formats. This release accepts version 2 backups.
 4. Show the user what will be replaced and require confirmation.
-5. Save the validated replacement state document atomically, preserving the existing document if the write fails.
-6. Reload application state from the restored database.
+5. Apply standard-task expiration against the current local date, then save the replacement atomically. Preserve the existing document if the write fails.
+6. Render the committed replacement state.
 
 Unsupported, invalid, or partially readable files must not mutate existing data. Verify that every supported backup can be restored within the documented input limits as journal history grows. The separate raw journal export is for interrogation.
 
@@ -121,7 +121,7 @@ Unsupported, invalid, or partially readable files must not mutate existing data.
 
 All application code, fonts, icons, and essential assets must be packaged locally or cached for offline use. Runtime rendering must not require CDN assets, remote fonts, remote images, or network APIs.
 
-A service worker may be added only if testing proves it necessary for reliable installed offline use. If required, it must cache only versioned application assets, perform no background synchronization, intercept no unrelated external requests, and delete obsolete caches during activation.
+The service worker caches a versioned list of local application assets. It tries the network first for those assets and falls back to the cache. Activation removes obsolete Local State caches. There is no background synchronization.
 
 The exact installation approach remains an implementation decision. Candidates include an installable browser application/PWA or a macOS browser-created web app. The selected approach must be verified for:
 
@@ -190,13 +190,8 @@ Use ordinary browser controls and semantics where adequate. Keep any optional ca
 
 Reference requirement IDs from `product-spec.md` and acceptance scenarios from `implementation-spec.md` in test names or metadata where practical.
 
-## 13. Undecided implementation choices
+## 13. Verification and limits
 
-The following should be decided before implementation and recorded as ADRs if consequential:
+`npm run check` runs syntax checks and the built-in Node.js test suite. Safari smoke testing covered keyboard capture, active-session recovery after reload, suspension, scratchpad persistence, offline use with the local server stopped, and a forced IndexedDB transaction abort. Full browser acceptance, crash testing, and installed-app launch and update behavior remain separate verification work.
 
-- PWA/browser installation and update strategy
-- Exact unit, integration, and browser-test toolchain
-- Exact production Content Security Policy after installation testing
-- Exact import limits for file size, record counts, and field lengths
-
-These choices must preserve the layer boundaries and product invariants above.
+The restore and save size limit is 64 MB. Record counts and text bounds are enforced in [the model validator](../src/model.js). The production CSP is declared in [the app entry point](../index.html).

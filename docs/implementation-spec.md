@@ -1,6 +1,7 @@
 # Local State — implementation specification
 
-**Status:** Revision 3 · Reconciled design handoff · 1 December 2026  
+**Status:** Revision 4 · Implemented design with verification notes
+
 **Audience:** Engineering agent implementing or evolving the existing Local State application  
 **Scope:** Single-user professional operational dashboard
 
@@ -387,19 +388,25 @@ The interface should support quick daily orientation (review projects, commitmen
 
 Capture meaningful changes including previous/new values or references to immutable snapshots sufficient to reconstruct changes. Record task creation with initial state. No timer ticks, keystrokes, ordinary clicks or unchanged saves. Coalesce text autosave into meaningful committed revisions. Do not invent historical events for legacy data; optionally record a clearly labelled migration baseline with known state and provenance.
 
-### Logical event schema (DEFAULT)
+### Event schema and JSONL export
 
 Store each event in the journal collection inside the versioned IndexedDB document. Store UTC timestamps, render in local time; use stable sequence for ordering and version payloads. Preserve historical project attribution at the time of each event, including previous/new project IDs on reassignment. Build lookup indexes in memory if needed for queries. Preserve identities on archival and prevent accidental cascading deletion of history. Append corrections instead of modifying prior entries. Authorised privacy/retention purges remain possible; protect journal data to the same standard as task data.
 
 ```json
 {
-  "event_type": "task.rescheduled",
-  "task_id": "task-0182",
-  "project_id": "arc",
-  "occurred_at": "2026-12-01T14:32:00Z",
+  "id": "event-0183",
+  "sequence": 183,
+  "taskId": "task-0182",
+  "projectId": "arc",
+  "type": "task.rescheduled",
+  "at": "2026-12-01T14:32:00.000Z",
+  "correlationId": "change-0183",
   "actor": "user",
-  "schema_version": 1,
-  "payload": {"previous_date": "2026-12-01", "new_date": "2026-12-03"}
+  "version": 1,
+  "payload": {
+    "before": {"date": "2026-12-01"},
+    "after": {"date": "2026-12-03"}
+  }
 }
 ```
 
@@ -422,7 +429,7 @@ Task activity — Runner architecture decision
 14:42  Completed                   Total 1h 17m
 ```
 
-## 9. Implementation sequence
+## 9. Implementation sequence used for the redesign
 
 1. Inspect existing implementation and map current entities, views, shortcuts and persistence to this specification. Identify migration requirements, incompatible assumptions and existing functionality that should remain. Establish tests and backup before migrating data.
 2. Establish the activity journal and transactional mutation boundary before introducing new task mutations. Consolidate task/project model, mandatory project relation, triage/scheduling separation, task type and manual ordering. Use a new schema version. Handle the old schema explicitly without requiring conversion of legacy tasks, actions, or timer history.
@@ -477,21 +484,19 @@ Task activity — Runner architecture decision
 | A41 | Correct historical session duration | Explicit correction recorded; original journal event retained |
 | A42 | Outstanding standard task passes its scheduled local day | Task returns to Unscheduled. |
 
-## 11. Open decisions and implementation assumptions
+## 11. Implemented defaults and remaining options
 
-The following were proposed but not explicitly agreed. Do not interpret them as independently mandated new features. Choose conservative defaults compatible with existing application; record choices in implementation notes.
+- Capture uses in-app `⌘K` or **Add**. Task capture requires an explicit project, preselected when capture starts from a project workspace. Dialogs save with `⌘Enter` and cancel with `Escape`.
+- Scheduling uses local dates, Monday–Sunday week boundaries, and a **Later** queue for dates beyond Next week. Tomorrow takes precedence over week grouping. A move to a different bucket appends to that queue.
+- Tasks use keyboard-accessible move buttons and a cross-bucket **Suspended** view. Drag-and-drop, rank numbers, and project last-touched metadata remain optional.
+- Dependencies can span projects and block multiple tasks. Completed, dismissed, and archived tasks and resolved or inactive dependencies are accessible from **Settings**. A project can be archived once its outstanding tasks are moved, completed, or archived.
+- Repeat reviews start a new execution cycle and keep lifetime effort. Task details expose the latest checkpoint and a **Correct session time** control for closed sessions. A full history timeline remains deferred.
+- Backup and workspace schemas are version 2. Legacy local state opens as an empty workspace, and version 1 backup imports are rejected. The [README](../README.md#backups-and-activity) documents both exports.
 
-- Exact state fields, packaging and shortcut bindings remain implementation details within the accepted browser-native architecture.
-- General project fallback versus explicit mandatory project selection on capture.
-- Week boundaries, beyond-next-week navigation, and placement on reschedule remain interaction details.
-- Whether to show rank numbers, section-specific Add controls, project status/last-touched metadata, and suspended-work filter; none are essential to core semantics.
-- Cross-project dependencies and many-to-many blockers recommended; if existing constraints differ, document impact.
-- Follow-up repeat-review reset behaviour, checkpoint history UI, and the entry point for historical session corrections. Journal schema and export mechanics are recommended defaults, not an imposed storage technology.
-- Project archive/reopen, task dismissal/history and dependency cleanup details. Avoid destructive cascading deletion as a default.
-- All wireframes are illustrative and are not an exact reproduction of original screenshot pixels. The repository baseline was reviewed before this revision.
+## 12. Verification status
 
-## 12. Definition of done for the agent
+The release checks include nine automated tests covering domain transitions, date boundaries, session recovery from persisted timestamps, journal behavior, and backup validation. Safari smoke testing covered project creation, keyboard capture, session recovery after reload, suspension, Scratchpad persistence, and offline use with the local server stopped. A separate Safari check forced an IndexedDB abort and verified that the prior objective and journal survived, then verified a successful backup round trip through IndexedDB.
 
-Deliver working changes in the existing application, not just another design document. Provide concise implementation summary, files/modules changed, migration and backup notes, keyboard shortcut mapping, test results, documented event schema/export and timer recovery policy, and remaining limitations or decisions. Verify the acceptance scenarios relevant to the delivered scope; explicitly identify any unimplemented scenario. Do not claim tests passed without running them. Preserve the core intent: the dashboard communicates operational state, and actions are available with minimal interaction overhead.
+The acceptance table describes expected behavior. The smoke checks did not cover every browser scenario. A forced browser crash, narrow-viewport walkthrough, and installed-app launch and update testing were outside that run.
 
 **North star:** Build the smallest system that lets the operator put work down completely and pick it back up precisely.
