@@ -2,9 +2,9 @@
 
 **Your Working Memory**
 
-Local State is a private, offline working-memory dashboard for one person on one Mac. It brings manually curated tasks, priorities, asks and follow-ups, project context, a scratch pad, and a focus timer into one calm, keyboard-friendly overview.
+Local State is a private, offline operational dashboard for one person on one Mac. The next design connects ordered tasks, projects, commitments, and task-bound focus sessions, with a scratchpad and a durable activity journal.
 
-The dependency-free baseline application is implemented. It stores its complete state locally in IndexedDB and can be installed for offline use by a supporting browser.
+The runnable app is still the earlier baseline. It has manually assigned task buckets, a separate Priorities card and Timer, and a 2×2 dashboard. It uses IndexedDB and can be installed for offline use in a supporting browser. The target design below has not yet been implemented.
 
 ## Product constraints
 
@@ -14,7 +14,7 @@ The dependency-free baseline application is implemented. It stores its complete 
 - Browser-managed local persistence
 - No account, backend, cloud sync, telemetry, or collaboration
 - Browser-native implementation with zero third-party runtime dependencies by default
-- One dense overview rather than separate application pages
+- One everyday dashboard with project workspaces
 
 ## Run locally
 
@@ -33,9 +33,10 @@ npm run check
 
 ## Documentation
 
-- [Product specification](docs/product-spec.md) — authoritative version-one behaviour, scope, and acceptance criteria
+- [Product specification](docs/product-spec.md) — target behaviour and scope
+- [Implementation specification](docs/implementation-spec.md) — design, workflows, and acceptance scenarios
 - [Architecture](docs/architecture.md) — technical boundaries and implementation direction
 - [Architecture decisions](docs/decisions/) — consequential accepted technical choices
 - [Reference material](docs/reference/) — the original goals and conceptual dashboard mockup
 
-When documents disagree, the product specification is authoritative about behaviour. Accepted architecture decision records are authoritative about their technical decisions.
+The product and implementation specifications describe the target release. Accepted architecture decisions govern technical constraints.

@@ -2,7 +2,7 @@
 
 ## Sources of truth
 
-- `docs/product-spec.md` defines product behaviour and version-one scope.
+- `docs/product-spec.md` defines the target product behaviour and scope. `docs/implementation-spec.md` provides the detailed design, workflows, and acceptance scenarios.
 - `docs/architecture.md` describes the intended technical design.
 - Accepted records in `docs/decisions/` govern consequential technical choices and override conflicting architecture text. ADR 0000 sets the default constraints for all subsequent decisions.
 - Material in `docs/reference/` is contextual and visual guidance, not an authoritative or pixel-perfect specification.
@@ -18,8 +18,8 @@ Do not duplicate requirements into this file. If implemented behaviour changes, 
 - User data must persist across refreshes, application closure, sleep, and machine restarts.
 - Persist one versioned application-state document atomically in IndexedDB. Version one supports one active application instance.
 - Keyboard interaction is a first-class requirement; mouse interaction must remain available.
-- Task buckets are manually curated. Do not move tasks based on calendar dates.
-- Persisted-schema changes require a schema-version increment, a migration, and compatibility tests.
+- Derive task buckets from scheduled local dates. Preserve manual priority order within each bucket. Apply the expiration and overdue rules in the product spec.
+- Persisted-schema changes require a schema-version increment and compatibility tests. Migrate older schemas that remain supported. For this redesign, follow the product spec’s legacy conversion waiver and verify that unsupported backups leave current data intact.
 - Exported backups must be versioned and restorable.
 
 ## Security and dependencies
@@ -36,8 +36,8 @@ Do not duplicate requirements into this file. If implemented behaviour changes, 
 ## Development expectations
 
 - Keep domain logic independent of UI components and browser persistence where practical.
-- Derive tests from requirement IDs in `docs/product-spec.md`.
+- Derive tests from requirement IDs in `docs/product-spec.md` and acceptance scenarios in `docs/implementation-spec.md`.
 - Add or update validation commands in `README.md` once the toolchain exists.
 - Record only consequential, costly-to-reverse technical choices as architecture decision records.
 - Resolve documentation conflicts explicitly; do not implement around an accepted ADR silently.
-- Do not silently expand deferred version-two features into version one.
+- Do not silently expand deferred features into the release.

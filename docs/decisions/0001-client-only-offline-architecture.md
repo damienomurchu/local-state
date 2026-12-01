@@ -11,7 +11,7 @@ Local State is a personal tool for one person on one Mac. It must work completel
 
 Version one will be a client-only application delivered as static assets. It will have no backend, account system, cloud database, telemetry, or runtime network dependency.
 
-All essential application assets will be available locally or through an offline application cache. User-initiated backup file export and restore are the only required exchanges outside application-managed storage.
+All essential application assets will be available locally or through an offline application cache. User-initiated file exchanges stay offline. They include backup export and restore and, for the operational dashboard release, raw activity journal export.
 
 ## Consequences
 

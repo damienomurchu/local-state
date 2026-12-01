@@ -1,7 +1,6 @@
 # Local State architecture
 
-Status: Initial architecture baseline  
-Last updated: 2026-11-30
+Status: Target architecture for the next release
 
 This document describes how Local State should satisfy the behaviour in `product-spec.md`. It is governed by accepted records in `docs/decisions/`, particularly ADR 0000.
 
@@ -31,7 +30,7 @@ Local State is a client-only application composed of local static assets written
                                   │ Browser-managed IndexedDB   │
                                   └─────────────────────────────┘
 
-The only intentional file-system exchange is a user-initiated JSON backup export or restore.
+User-initiated file exchanges include JSON backup and restore, and a raw activity journal export.
 ```
 
 There is no runtime service, account provider, analytics collector, remote database, or synchronization process.
@@ -44,11 +43,11 @@ Owns dashboard layout, dialogs, keyboard routing, focus management, themes, and 
 
 ### Application state and commands
 
-Coordinates use cases such as capturing an item, moving a task, selecting a priority, archiving a record, and restoring a backup. Commands enforce cross-entity invariants, including the three-priority maximum and removal of priority when a task leaves Today.
+Serializes mutations against the latest committed state. Commands cover capture, triage, scheduling, reordering, execution, dependencies, and backup restore. Meaningful task commands append activity events before saving the new state.
 
 ### Domain model
 
-Defines task, priority, action, project, scratch-pad, and timer behaviour independent of storage and UI frameworks. Domain operations should be deterministic and unit-testable.
+Defines tasks, projects, dependencies, sessions, checkpoints, and journal events independently of UI and persistence. Dashboard and project views project shared records. Date buckets derive from scheduled local dates. Test clock-dependent rules using an injected clock.
 
 ### Persistence
 
@@ -58,19 +57,18 @@ Loads and atomically saves one versioned application-state document in IndexedDB
 
 IndexedDB is the primary datastore. It contains one record holding one versioned application-state document with, at minimum:
 
-- Schema version
-- Tasks and their priority positions
-- Actions
-- Projects
-- Settings
-- Scratch-pad text
-- Active timer state
+- Schema version, settings, and global scratchpad
+- Tasks with project, triage, scheduled date, and manual order
+- Projects with plain-text context and structured named links
+- Dependencies and their relationships to tasks
+- Focus sessions and checkpoints
+- Append-only structured task activity journal
 
 The state document is loaded into memory when Local State starts. Each successful domain command produces a valid new state and saves the complete document atomically. The expected dataset is small enough that whole-document persistence is preferred over multiple stores, repositories, or cross-store transactions.
 
 All user-created entities use stable generated identifiers and include creation/update metadata. Dates used as calendar values should use an unambiguous local-date representation (`YYYY-MM-DD`); event instants should be stored as ISO 8601 timestamps.
 
-Every persisted state document has an integer schema version. Loading an older supported document applies pure, ordered migrations before it becomes active. The migrated document is validated and then saved atomically. A failed migration must leave the previously persisted document unchanged.
+Every persisted state document has an integer schema version. Loading an older supported document applies pure, ordered migrations before it becomes active. The migrated document is validated and then saved atomically. A failed migration must leave the previously persisted document intact. For this redesign, legacy record conversion is waived. Define and test the version transition and the handling of unsupported legacy backups explicitly.
 
 ## 5. State consistency
 
@@ -78,9 +76,10 @@ IndexedDB is the durable source of truth. The in-memory state document is the wo
 
 Commands that affect multiple views must produce one internally consistent state document and persist it atomically before reporting success. Examples include:
 
-- Moving a priority task out of Today and clearing its priority position
-- Archiving a task and removing its priority designation
-- Reordering several tasks within a bucket
+- Checkpointing, suspending, and switching to another objective with correlated events
+- Resolving one dependency and recording its effects for all linked tasks
+- Expiring standard tasks to Unscheduled and recording the schedule change
+- Reordering several tasks within a bucket with enough journal detail to reconstruct the ordering change
 - Replacing the state document during a confirmed restore
 
 Optimistic UI updates may be used, but a failed write must be surfaced and reconciled without silently losing the user's visible input. Scratch-pad persistence should be debounced to avoid a write on every keystroke.
@@ -89,29 +88,13 @@ Version one supports one active Local State instance. Concurrent-window synchron
 
 ## 6. Timer recovery
 
-The timer does not depend on a background interval for correctness. A UI interval only refreshes its display.
+Persist each session with its task ID, UTC start time, end time when closed, and termination reason. At most one session remains open. Start and Resume open sessions, Checkpoint preserves the open session, and Suspend and Done close it.
 
-Persisted running state should include:
-
-- Mode: count-up or countdown
-- Status: running or paused
-- Optional label
-- Start timestamp for the current running segment
-- Accumulated elapsed duration before that segment
-- Configured countdown duration, when applicable
-
-Displayed elapsed time is derived from persisted accumulated duration plus the difference between the current time and the current segment's start timestamp. Pausing commits the derived duration and clears the running-segment timestamp. A countdown clamps its display at zero.
-
-Timer state should be persisted at lifecycle transitions rather than on every display tick.
+Display the sum of completed intervals and the elapsed duration of the open interval. UI ticks refresh the display without writing to storage. Recover the same open session from its persisted start after a crash or restart. Surface unrecoverable state and preserve known session data. Time between closed and newly opened sessions is excluded.
 
 ## 7. Quick Capture
 
-Quick Capture should use a two-stage pipeline:
-
-1. A pure parser produces a non-destructive interpretation of the raw text.
-2. A visible confirmation model lets the user correct type and metadata before a command persists the record.
-
-The parser must preserve the original text and return recognized tokens separately. Unknown tokens remain content. The initial grammar should remain small and covered by table-driven tests before adding richer natural-language handling.
+Use an on-demand dialog available through the in-app shortcut and a pointer entry point. Validate the selected record type and its metadata before committing. A task requires a valid project, a follow-up also requires a concrete date, and a blocking dependency requires affected tasks. If shorthand is retained, show the interpretation and preserve unknown text.
 
 ## 8. Backup format and restore
 
@@ -121,7 +104,7 @@ An export is a UTF-8 JSON document containing:
 - Export-format version
 - State-schema version
 - Export timestamp
-- All persisted user records and settings required to reconstruct the database
+- All persisted records and settings, including sessions, checkpoints, relationships, and the journal
 
 Restore occurs in phases:
 
@@ -132,7 +115,7 @@ Restore occurs in phases:
 5. Save the validated replacement state document atomically, preserving the existing document if the write fails.
 6. Reload application state from the restored database.
 
-Unsupported, invalid, or partially readable files must not mutate existing data.
+Unsupported, invalid, or partially readable files must not mutate existing data. Verify that every supported backup can be restored within the documented input limits as journal history grows. The separate raw journal export is for interrogation.
 
 ## 9. Offline application delivery
 
@@ -150,7 +133,7 @@ The exact installation approach remains an implementation decision. Candidates i
 
 ## 10. Security and privacy
 
-Local State does not handle data classified as confidential by the user, but should still minimize exposure:
+Protect current values and historical values stored in the journal:
 
 - No telemetry or remote error reporting
 - No remote previews for project links
@@ -163,7 +146,7 @@ Local State does not handle data classified as confidential by the user, but sho
 - Apply a restrictive production Content Security Policy that blocks unneeded connections, inline executable content, frames, objects, and remote assets
 - Make destructive reset and restore actions deliberate
 
-Exported backup files are outside browser storage and become the user's responsibility once downloaded.
+Backup and journal exports are outside browser storage and become the user's responsibility once downloaded.
 
 Application-level encryption is out of scope. Local State relies on the macOS account, browser profile, and device-level disk protection; exported JSON backups are unencrypted plain text.
 
@@ -173,23 +156,24 @@ Local State has zero third-party runtime dependencies by default. Standard brows
 
 Development dependencies must be few, pinned through the committed lockfile, and justified by a material correctness or verification benefit. The initial implementation should avoid dependencies for state management, routing, dates, IndexedDB, icons, capture parsing, Markdown, rich text, drag and drop, CSS frameworks, component libraries, dialogs, toasts, or animation.
 
-The application should use ordinary browser controls and semantics where adequate. Capture parsing remains a small pure parser, and any priority-removal undo is a narrow transient inverse action rather than a generalized history system.
+Use ordinary browser controls and semantics where adequate. Keep any optional capture parser small and pure.
 
 ## 12. Testing strategy
 
 ### Unit tests
 
 - Domain invariants and state transitions
-- Task bucket movement and ordering
-- Priority constraints and side effects
-- Capture parsing and text preservation
-- Timer derivation across running, paused, sleep-like gaps, and countdown completion
+- Local-date bucket boundaries, expiration, overdue follow-ups, and manual ordering
+- Task identity across triage, project, and scheduling views
+- Execution transitions, cumulative time, and crash recovery
+- Shared dependencies and correlated journal events
 - Backup validation and schema migrations
 
 ### Persistence integration tests
 
 - Whole-state load and atomic save
-- Persistence failure leaves the previous state intact
+- Persistence failure leaves both state and journal intact
+- Overlapping commands preserve all committed changes
 - State migrations from every supported schema version
 - Export/restore round trips
 - Invalid restore leaves existing data unchanged
@@ -201,10 +185,10 @@ The application should use ordinary browser controls and semantics where adequat
 - Focus restoration after Quick Capture and dialogs
 - Light and dark appearances
 - Full-screen layout at the target viewport
-- End-of-day review flow
-- Reload and restart recovery for scratch text and timer state
+- Project workspace, task switching, and commitment projections
+- Reload and restart recovery for scratch text and active sessions
 
-Requirement IDs from `product-spec.md` should be referenced in test names or test metadata where practical.
+Reference requirement IDs from `product-spec.md` and acceptance scenarios from `implementation-spec.md` in test names or metadata where practical.
 
 ## 13. Undecided implementation choices
 
