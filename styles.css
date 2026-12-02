@@ -95,6 +95,7 @@ kbd { font-family: inherit; font-size: .85em; margin-left: 4px; }
 .tab[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
 .task-row, .management-row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 5px; padding: 6px 0; border-top: 1px solid var(--line); }
 .task-info, .management-row .record-button { flex: 1 1 145px; min-width: 0; }
+.project-row .record-button { flex: 1 1 auto; }
 .labels { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 6px; padding: 0 8px 4px; }
 .badge { padding: 2px 6px; border-radius: 5px; background: var(--surface-strong); }
 .badge.active { color: var(--accent); background: var(--accent-soft); }
@@ -109,6 +110,9 @@ textarea { min-height: 75px; resize: vertical; line-height: 1.5; }
 .prose { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; }
 .workspace-body, .detail-block { display: grid; gap: 6px; }
 .references { margin: 5px 0; padding-left: 22px; }
+.references li { padding: 2px 0; }
+.references li, .link-actions { display: flex; align-items: center; gap: 5px; }
+.references li > a { flex: 1 1 auto; }
 
 dialog {
   width: min(610px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); padding: 0;

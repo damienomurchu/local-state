@@ -213,3 +213,18 @@ test("A20: safe links allow only HTTP(S)", () => {
   assert.equal(safeWebUrl("javascript:alert(1)"), null);
   assert.equal(safeWebUrl("file:///tmp/local-state"), null);
 });
+
+test("Projects and project links preserve their manually reordered order", () => {
+  const f = fixture();
+  f.run("saveProject", { name: "Three", context: "", references: [
+    { label: "First", url: "https://first.example" },
+    { label: "Second", url: "https://second.example" },
+  ] });
+  const [one, two, three] = f.state.projects;
+  f.run("reorderProject", { id: three.id, direction: -1 });
+  assert.deepEqual(f.state.projects.map(({ name }) => name), ["One", "Three", "Two"]);
+  f.run("reorderProjectLink", { projectId: three.id, index: 1, direction: -1 });
+  assert.deepEqual(f.state.projects.find(({ id }) => id === three.id).references.map(({ label }) => label), ["Second", "First"]);
+  assert.equal(f.state.projects.find(({ id }) => id === one.id).name, "One");
+  assert.equal(f.state.projects.find(({ id }) => id === two.id).name, "Two");
+});

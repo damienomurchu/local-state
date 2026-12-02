@@ -110,6 +110,30 @@ export function execute(state, command, input = {}, at = new Date(), makeId = ()
       project.updatedAt = now;
       break;
     }
+    case "reorderProject": {
+      const project = requireRecord(state.projects, input.id);
+      requireCondition(!project.archived, "Archived projects are not in the Projects card.");
+      const projects = state.projects.filter((item) => !item.archived);
+      const index = projects.findIndex((item) => item.id === project.id);
+      const other = index + input.direction;
+      if (other < 0 || other >= projects.length) break;
+      const firstIndex = state.projects.indexOf(project);
+      const secondIndex = state.projects.indexOf(projects[other]);
+      [state.projects[firstIndex], state.projects[secondIndex]] =
+        [state.projects[secondIndex], state.projects[firstIndex]];
+      break;
+    }
+    case "reorderProjectLink": {
+      const project = requireRecord(state.projects, input.projectId);
+      const index = Number.isSafeInteger(input.index) ? input.index : -1;
+      requireCondition(index >= 0 && index < project.references.length, "This link is no longer available.");
+      const other = index + input.direction;
+      if (other < 0 || other >= project.references.length) break;
+      [project.references[index], project.references[other]] =
+        [project.references[other], project.references[index]];
+      project.updatedAt = now;
+      break;
+    }
     case "saveTask": {
       const project = requireRecord(state.projects, input.projectId);
       requireCondition(!project.archived || task?.projectId === project.id, "Choose an active project.");

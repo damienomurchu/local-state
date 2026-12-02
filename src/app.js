@@ -272,7 +272,7 @@ function projectName(id) {
 function renderDashboard() {
   const projects = state.projects.filter((project) => !project.archived);
   listInto($("#projects-list"), projects,
-    (project) => rowButton(project.name, "", () => showWorkspace(project.id), `project-${project.id}`), "No projects yet.");
+    (project, index) => projectRow(project, index, projects.length), "No projects yet.");
   listInto($("#intake-list"), state.tasks.filter((task) => outstanding(task) && task.triage === "untriaged"),
     (task) => rowButton(task.title, projectName(task.projectId), () => taskDetail(task.id), `intake-${task.id}`), "Inbox is clear.");
   const today = localDate();
@@ -284,6 +284,20 @@ function renderDashboard() {
     (dependency) => rowButton(dependency.title, blockerSummary(dependency), () => dependencyDetail(dependency.id),
       `dependency-${dependency.id}`), "Nothing blocking work.");
   renderQueue();
+}
+
+function projectRow(project, index, count) {
+  const row = element("div", "", "management-row project-row");
+  const actions = element("div", "", "actions");
+  for (const [direction, glyph, disabled] of [[-1, "↑", !index], [1, "↓", index === count - 1]]) {
+    actions.append(button(glyph, () => run("reorderProject", { id: project.id, direction }), {
+      kind: "icon-button", key: `project-order-${project.id}-${direction}`,
+      fallback: `project-${project.id}`, disabled,
+      accessible: `Move ${project.name} ${direction < 0 ? "up" : "down"}`,
+    }));
+  }
+  row.append(rowButton(project.name, "", () => showWorkspace(project.id), `project-${project.id}`), actions);
+  return row;
 }
 
 function renderQueue() {
@@ -363,7 +377,7 @@ function renderWorkspace(project) {
     button("Edit project", () => projectDialog(project), { key: "edit-project" }));
   const body = element("div", "", "workspace-body");
   if (project.context) body.append(element("p", project.context, "prose"));
-  appendLinks(body, project.references);
+  appendLinks(body, project);
   const items = state.tasks.filter((task) => task.projectId === project.id && outstanding(task))
     .sort((a, b) => a.position - b.position || a.title.localeCompare(b.title));
   const tasks = element("div");
@@ -387,10 +401,10 @@ function blockerSummary(dependency) {
   return [dependency.owner, `Blocks ${count} ${count === 1 ? "task" : "tasks"}`].filter(Boolean).join(" · ");
 }
 
-function appendLinks(container, references) {
-  if (!references.length) return;
+function appendLinks(container, project) {
+  if (!project.references.length) return;
   const list = element("ul", "", "references");
-  for (const reference of references) {
+  for (const [index, reference] of project.references.entries()) {
     const url = safeWebUrl(reference.url);
     if (!url) continue;
     const item = element("li");
@@ -398,7 +412,17 @@ function appendLinks(container, references) {
     link.href = url;
     link.target = "_blank";
     link.rel = "noopener noreferrer";
-    item.append(link);
+    const actions = element("span", "", "actions link-actions");
+    for (const [direction, glyph, disabled] of [[-1, "↑", !index], [1, "↓", index === project.references.length - 1]]) {
+      actions.append(button(glyph, () => run("reorderProjectLink", {
+        projectId: project.id, index, direction,
+      }), {
+        kind: "icon-button", key: `project-link-order-${project.id}-${index}-${direction}`,
+        fallback: `edit-project`, disabled,
+        accessible: `Move ${reference.label} ${direction < 0 ? "up" : "down"}`,
+      }));
+    }
+    item.append(link, actions);
     list.append(item);
   }
   container.append(list);
