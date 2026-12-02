@@ -377,7 +377,7 @@ function renderWorkspace(project) {
     button("Edit project", () => projectDialog(project), { key: "edit-project" }));
   const body = element("div", "", "workspace-body");
   if (project.context) body.append(element("p", project.context, "prose"));
-  appendLinks(body, project);
+  appendLinks(body, project.references, project);
   const items = state.tasks.filter((task) => task.projectId === project.id && outstanding(task))
     .sort((a, b) => a.position - b.position || a.title.localeCompare(b.title));
   const tasks = element("div");
@@ -401,10 +401,10 @@ function blockerSummary(dependency) {
   return [dependency.owner, `Blocks ${count} ${count === 1 ? "task" : "tasks"}`].filter(Boolean).join(" · ");
 }
 
-function appendLinks(container, project) {
-  if (!project.references.length) return;
+function appendLinks(container, references, project = null) {
+  if (!references.length) return;
   const list = element("ul", "", "references");
-  for (const [index, reference] of project.references.entries()) {
+  for (const [index, reference] of references.entries()) {
     const url = safeWebUrl(reference.url);
     if (!url) continue;
     const item = element("li");
@@ -413,16 +413,19 @@ function appendLinks(container, project) {
     link.target = "_blank";
     link.rel = "noopener noreferrer";
     const actions = element("span", "", "actions link-actions");
-    for (const [direction, glyph, disabled] of [[-1, "↑", !index], [1, "↓", index === project.references.length - 1]]) {
-      actions.append(button(glyph, () => run("reorderProjectLink", {
-        projectId: project.id, index, direction,
-      }), {
-        kind: "icon-button", key: `project-link-order-${project.id}-${index}-${direction}`,
-        fallback: `edit-project`, disabled,
-        accessible: `Move ${reference.label} ${direction < 0 ? "up" : "down"}`,
-      }));
+    if (project) {
+      for (const [direction, glyph, disabled] of [[-1, "↑", !index], [1, "↓", index === references.length - 1]]) {
+        actions.append(button(glyph, () => run("reorderProjectLink", {
+          projectId: project.id, index, direction,
+        }), {
+          kind: "icon-button", key: `project-link-order-${project.id}-${index}-${direction}`,
+          fallback: `edit-project`, disabled,
+          accessible: `Move ${reference.label} ${direction < 0 ? "up" : "down"}`,
+        }));
+      }
     }
-    item.append(link, actions);
+    item.append(link);
+    if (project) item.append(actions);
     list.append(item);
   }
   container.append(list);

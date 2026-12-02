@@ -95,7 +95,8 @@ kbd { font-family: inherit; font-size: .85em; margin-left: 4px; }
 .tab[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
 .task-row, .management-row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 5px; padding: 6px 0; border-top: 1px solid var(--line); }
 .task-info, .management-row .record-button { flex: 1 1 145px; min-width: 0; }
-.project-row .record-button { flex: 1 1 auto; }
+.project-row { flex-wrap: nowrap; }
+.project-row .record-button { width: auto; flex: 1 1 auto; }
 .labels { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 6px; padding: 0 8px 4px; }
 .badge { padding: 2px 6px; border-radius: 5px; background: var(--surface-strong); }
 .badge.active { color: var(--accent); background: var(--accent-soft); }
