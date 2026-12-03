@@ -31,14 +31,14 @@ Local State is a personal operational control plane, not a replacement for Jira,
 | D02 | Remove separate Priorities panel; order tasks by priority. | AGREED |
 | D03 | Current Objective includes timer, Checkpoint, Suspend and Done. | AGREED |
 | D04 | Started/interrupted/suspended tasks show a visible `Suspended` label in task lists. | AGREED |
-| D05 | Commitments includes Assigned to me, Follow-Ups and Waiting On. | AGREED |
-| D06 | Assigned to me represents untriaged tasks, not a separate entity or all tasks assigned externally. | AGREED |
+| D05 | Inbox contains untriaged tasks; Waiting On remains a separate dashboard view of active blockers. | AGREED |
+| D06 | Inbox represents untriaged tasks, not a separate entity or all tasks assigned externally. | AGREED |
 | D07 | Waiting On represents items blocking tasks. | AGREED |
 | D08 | Every task belongs to a project. | AGREED |
 | D09 | Clicking a project opens all its uncompleted tasks and necessary project context, including named clickable hyperlinks. | AGREED |
 | D10 | A follow-up is a task, and must be scheduled. | AGREED |
 | D11 | One underlying record per task; panels are projections rather than independent copies. | AGREED direction |
-| D12 | Due and overdue follow-ups appear in Tasks. Future follow-ups appear in Commitments. Incomplete overdue follow-ups retain their scheduled date. | AGREED |
+| D12 | Due and overdue follow-ups appear in Tasks. Future follow-ups appear in their scheduled Tasks buckets. Incomplete overdue follow-ups retain their scheduled date. | AGREED |
 | D13 | One active focus session; multiple suspended tasks; checkpoint/resume preserves context and elapsed effort. | DEFAULT, consistent with accepted controls |
 | D14 | Three-column layout: project/commitment awareness, full-height ordered tasks, scratchpad; objective strip above. | DEFAULT, accepted design direction |
 | D15 | Start/Resume on an existing task is the only entry point to timed execution. No independent timer or objective creation. | AGREED |
@@ -70,14 +70,14 @@ Local State is a personal operational control plane, not a replacement for Jira,
 │ ○ Developer productivity  │      ARC                         Active   │ Check VM lifecycle   │
 │                           │ 2. □ Investigate container isolation       │ overhead.            │
 ├───────────────────────────┤      Container security       Suspended  │                      │
-│ Commitments               │ 3. □ Review security policy                │ Compare isolation    │
+│ Inbox                     │ 3. □ Review security policy                │ Compare isolation    │
 │                           │      Container security            [Start]│ boundaries.          │
-│ ASSIGNED TO ME            │ 4. □ Update deployment ADR                 │                      │
+│                           │ 4. □ Update deployment ADR                 │                      │
 │ Review runner proposal    │      CI/CD platform Suspended    [Resume]│                      │
 │                           │ 5. □ Check rollout progress                │                      │
-│ FOLLOW-UPS                │      ARC Follow-up                 [Start]│                      │
-│ Revisit migration     Wed │ 6. □ Validate runner configuration         │                      │
-│ Review ownership      Fri │      ARC                       Blocked    │                      │
+│                           │      ARC Follow-up                 [Start]│                      │
+│                           │ 6. □ Validate runner configuration         │                      │
+│                           │      ARC                       Blocked    │                      │
 │                           │                                           │                      │
 │ WAITING ON                │                                           │                      │
 │ Policy clarification      │                                           │                      │
@@ -153,7 +153,7 @@ Prepopulate from latest checkpoint. Fast save via keyboard; Esc cancels without 
 
 Show latest checkpoint by default; history can be progressively disclosed. Resume restores objective, context and accumulated effort. A blocked task displays blockers and their resolution paths; disable normal Resume until actionable (DEFAULT).
 
-### 3.5 Assigned to me — triage
+### 3.5 Inbox — triage
 
 ```text
 ┌───────────────────────────────────────────────────────────┐
@@ -167,7 +167,7 @@ Show latest checkpoint by default; history can be progressively disclosed. Resum
 └───────────────────────────────────────────────────────────┘
 ```
 
-Assigned to me is an inbox for unprocessed work, including self-captured tasks if desired. Keep the agreed label for now. Acceptance moves the same record out of the intake view; no duplicate. Untriaged is distinct from consciously accepted but unscheduled. Accept/schedule first, then Start from the task list. Dismiss should not masquerade as completion (DEFAULT). Follow-up tasks must be scheduled on creation; never accept an unscheduled follow-up.
+Inbox contains unprocessed work, including self-captured tasks if desired. Acceptance moves the same record out of the intake view; no duplicate. Untriaged is distinct from consciously accepted but unscheduled. Accept/schedule first, then Start from the task list. Dismiss should not masquerade as completion (DEFAULT). Follow-up tasks must be scheduled on creation; never accept an unscheduled follow-up.
 
 ### 3.6 Waiting On — dependency detail
 
@@ -335,7 +335,7 @@ Create a blocker only when it holds up actual work. Associate one or more outsta
 
 ### 5.4 Follow-ups
 
-A follow-up is scheduled work to revisit something. It may be standalone within a project or linked to an external blocker. The same task appears in normal scheduling and project views. Commitments shows pending future follow-ups sorted by date. Today shows due and overdue follow-ups. Incomplete follow-ups whose scheduled local date has passed display Overdue and keep their original scheduled date until rescheduled. Do not duplicate records or implement a second scheduler. A future follow-up can be visible both in its normal future bucket and in the overview because these are projections of the same record.
+A follow-up is scheduled work to revisit something. It may be standalone within a project or linked to an external blocker. The same task appears in normal scheduling and project views. Tasks shows future follow-ups in their scheduled buckets. Today shows due and overdue follow-ups. Incomplete follow-ups whose scheduled local date has passed display Overdue and keep their original scheduled date until rescheduled. Do not duplicate records or implement a second scheduler. Project views show the same underlying follow-up record.
 
 When a review occurs, Done completes the task if no further review is needed. If another review is needed, offer an explicit reschedule operation. Proposed default: retain review history with timestamped notes, end any running session, assign the next date, and reset execution for the next review while retaining historical effort/checkpoints. Distinguish reschedule after a completed review from postponing unfinished work (which preserves suspended state). Record review and reschedule events in the task activity journal; retain relevant notes and session history rather than introducing a reminder subsystem. A follow-up must never become unscheduled. Resolving a dependency may make a linked follow-up obsolete; surface it for cancellation rather than silently deleting or completing it. Completing a follow-up does not imply the dependency was resolved.
 
@@ -344,9 +344,8 @@ When a review occurs, Done completes the task if no further review is needed. If
 | View | Rule |
 |---|---|
 | Projects | Non-archived projects by default; click opens workspace |
-| Assigned to me | Untriaged, nonterminal tasks |
+| Inbox | Untriaged, nonterminal tasks |
 | Tasks | Accepted, nonterminal tasks in selected schedule bucket, priority order; show blocked and suspended states |
-| Follow-Ups | Pending future follow-up tasks, ordered by scheduled date |
 | Waiting On | Unresolved dependencies blocking at least one outstanding task |
 | Project workspace | All nonterminal tasks with matching project_id, including untriaged and follow-ups, plus context and real named links; associated blockers |
 | Current Objective | Active focus session joined to its task/project; otherwise idle; no independent Start/Resume controls |
@@ -356,7 +355,7 @@ No duplicate data entry. Changing a task title, project, date, state or priority
 
 ## 7. Operational rituals and engineering guardrails
 
-The interface should support quick daily orientation (review projects, commitments, suspended work; reorder today's work), execution, checkpoint before interruptions, and shutdown (save context and stop active session). Weekly review may identify neglected projects, stale dependencies and deferred work. These are usage patterns, not mandatory new screens or forced routines.
+The interface should support quick daily orientation (review projects, inbox, dependencies and suspended work; reorder today's work), execution, checkpoint before interruptions, and shutdown (save context and stop active session). Weekly review may identify neglected projects, stale dependencies and deferred work. These are usage patterns, not mandatory new screens or forced routines.
 
 - Local-first where compatible with approved work environment; fast routine operations, no unnecessary network dependencies.
 - Durable persistence, autosave, portable export, backups and restoration; Use the accepted single-document IndexedDB architecture and provide offline backup and restore.
@@ -433,7 +432,7 @@ Task activity — Runner architecture decision
 
 1. Inspect existing implementation and map current entities, views, shortcuts and persistence to this specification. Identify migration requirements, incompatible assumptions and existing functionality that should remain. Establish tests and backup before migrating data.
 2. Establish the activity journal and transactional mutation boundary before introducing new task mutations. Consolidate task/project model, mandatory project relation, triage/scheduling separation, task type and manual ordering. Use a new schema version. Handle the old schema explicitly without requiring conversion of legacy tasks, actions, or timer history.
-3. Rework dashboard: remove capture bar and priorities panel; arrange objective strip, project/commitment column, full-height tasks, scratchpad. Implement project workspace and safe named links. Connect keyboard capture and triage.
+3. Rework dashboard: remove capture bar and priorities panel; arrange objective strip, project, inbox and waiting-on column, full-height tasks, scratchpad. Implement project workspace and safe named links. Connect keyboard capture and triage.
 4. Implement execution lifecycle, count-up session persistence, task-list Start/Resume, checkpoint/suspend/resume/done, atomic switching, labels, and single-active enforcement. Implement dependency relationships and linked follow-up scheduling with consistent projections.
 5. Verify end-to-end flows and recovery, refine accessibility and information density, document shortcuts, migrations and storage/backup behaviour. Defer speculative features.
 
@@ -442,8 +441,8 @@ Task activity — Runner architecture decision
 | ID | Scenario | Expected result |
 |---|---|---|
 | A01 | Create standard task via keyboard | Task has valid project; no permanent capture bar needed |
-| A02 | Capture untriaged, accept without date | Same ID moves from Assigned to me to Unscheduled |
-| A03 | Schedule untriaged task Today | Same ID moves to Today, absent from Assigned to me |
+| A02 | Capture untriaged, accept without date | Same ID moves from Inbox to Unscheduled |
+| A03 | Schedule untriaged task Today | Same ID moves to Today, absent from Inbox |
 | A04 | Reorder tasks | Order persists across reload; no separate priorities panel/state |
 | A05 | Start lower-priority actionable task | Objective shows selected task without reordering backlog |
 | A06 | Checkpoint active task | Context persisted; timer continues; objective unchanged |

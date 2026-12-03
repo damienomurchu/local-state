@@ -91,7 +91,7 @@ kbd { font-family: inherit; font-size: .85em; margin-left: 4px; }
 .awareness { display: grid; align-content: start; gap: 14px; min-width: 0; }
 .dashboard.is-expanded { grid-template-columns: minmax(0, 1fr) minmax(190px, .3fr); }
 .dashboard.is-expanded .awareness { display: none; }
-#commitments-panel h3, #workspace h3, .detail-block h3 { margin-top: 12px; color: var(--muted); }
+#workspace h3, .detail-block h3 { margin-top: 12px; color: var(--muted); }
 .muted, .empty-state { color: var(--muted); }
 .empty-state { padding: 8px 0; font-size: 13px; }
 .record-button {

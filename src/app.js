@@ -274,11 +274,6 @@ function renderDashboard() {
     (project) => rowButton(project.name, "", () => showWorkspace(project.id), `project-${project.id}`), "No projects yet.");
   listInto($("#intake-list"), state.tasks.filter((task) => outstanding(task) && task.triage === "untriaged"),
     (task) => rowButton(task.title, projectName(task.projectId), () => taskDetail(task.id), `intake-${task.id}`), "Inbox is clear.");
-  const today = localDate();
-  const future = state.tasks.filter((task) => outstanding(task) && task.type === "follow-up" && task.date > today)
-    .sort((a, b) => a.date.localeCompare(b.date) || a.position - b.position);
-  listInto($("#follow-up-list"), future,
-    (task) => rowButton(task.title, displayDate(task.date), () => taskDetail(task.id), `follow-up-${task.id}`), "No future follow-ups.");
   listInto($("#dependency-list"), state.dependencies.filter((dependency) => !dependency.resolvedAt && affected(dependency).length),
     (dependency) => rowButton(dependency.title, blockerSummary(dependency), () => dependencyDetail(dependency.id),
       `dependency-${dependency.id}`), "Nothing blocking work.");
@@ -598,7 +593,7 @@ function taskFields(parent, task) {
     options: [["standard", "Task"], ["follow-up", "Follow-up"]], value: task.type,
   }) : null;
   const triage = task.id ? null : field(parent, "Intake", {
-    options: [["accepted", "Accept into Tasks"], ["untriaged", "Assigned to me (untriaged)"]], value: "accepted",
+    options: [["accepted", "Accept into Tasks"], ["untriaged", "Inbox (untriaged)"]], value: "accepted",
   });
   const date = field(parent, "Scheduled date", { type: "date", value: task.date });
   const dueDate = field(parent, "External due date (optional)", { type: "date", value: task.dueDate });
