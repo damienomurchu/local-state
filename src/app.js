@@ -1,6 +1,6 @@
 import {
   BACKUP_BYTES, BUCKETS, activeSession, blockersFor, bucketFor, createBackup, createDefaultState, elapsed,
-  execution, journalJsonl, latestCheckpoint, localDate, orderedTasks, outstanding, parseBackup, safeWebUrl,
+  execution, journalJsonl, latestCheckpoint, localDate, migrateState, orderedTasks, outstanding, parseBackup, safeWebUrl,
 } from "./model.js";
 import { execute } from "./commands.js";
 import { loadState, saveState } from "./storage.js";
@@ -12,12 +12,14 @@ const scratch = $("#scratch-pad");
 const formContent = $("#dialog-content");
 const formActions = $("#dialog-actions");
 const formError = $("#dialog-error");
+const meetingsRail = $("#meetings-rail");
 
 let state;
 let pending = Promise.resolve();
 let selectedBucket = "today";
 let workspaceId = null;
 let expanded = false;
+let meetingsExpanded = false;
 let currentDay;
 let noticeTimer;
 let scratchTimer;
@@ -29,7 +31,8 @@ let dialogReturnFocus;
 boot().catch((error) => notice(error.message, true));
 
 async function boot() {
-  state = await loadState();
+  state = migrateState(await loadState());
+  if (!state.meetings) state.meetings = [];
   scratch.value = state.scratchPad;
   bindEvents();
   render();
@@ -85,6 +88,9 @@ function bindEvents() {
   $("#open-settings").onclick = openFromButton(settings);
   $("#manage-projects").onclick = openFromButton(manageProjects);
   $("#toggle-tasks").onclick = toggleTasks;
+  $("#toggle-meetings").onclick = toggleMeetings;
+  $("#collapse-meetings").onclick = toggleMeetings;
+  $("#add-meeting").onclick = () => meetingDialog();
   $("#import-data").onchange = importBackup;
 
   scratch.oninput = () => {
@@ -283,6 +289,32 @@ function renderDashboard() {
     (dependency) => rowButton(dependency.title, blockerSummary(dependency), () => dependencyDetail(dependency.id),
       `dependency-${dependency.id}`), "Nothing blocking work.");
   renderQueue();
+  renderMeetings();
+}
+
+function renderMeetings() {
+  $("#dashboard").classList.toggle("meetings-open", meetingsExpanded);
+  meetingsRail.classList.toggle("is-expanded", meetingsExpanded);
+  meetingsRail.classList.toggle("is-collapsed", !meetingsExpanded);
+  $("#toggle-meetings").setAttribute("aria-label", meetingsExpanded ? "Collapse meetings" : "Expand meetings");
+  const meetings = [...(state.meetings ?? [])].sort((a, b) =>
+    `${a.date}T${a.time}`.localeCompare(`${b.date}T${b.time}`) || a.title.localeCompare(b.title));
+  listInto($("#meetings-list"), meetings, meetingRow, "No meetings saved.");
+}
+
+function toggleMeetings() {
+  meetingsExpanded = !meetingsExpanded;
+  renderMeetings();
+  (meetingsExpanded ? $("#add-meeting") : $("#toggle-meetings")).focus();
+}
+
+function meetingRow(meeting) {
+  const row = element("div", "", "meeting-row");
+  const title = rowButton(meeting.title, [displayDate(meeting.date), meeting.time].filter(Boolean).join(" · "),
+    () => meetingDialog(meeting), `meeting-${meeting.id}`);
+  row.append(title);
+  if (meeting.projectId) row.append(element("span", projectName(meeting.projectId), "muted meeting-project"));
+  return row;
 }
 
 function renderQueue() {
@@ -550,6 +582,26 @@ function projectDialog(project) {
   let read;
   showDialog(project ? "Edit project" : "New project", (body) => { read = projectFields(body, project); },
     { submit: () => mutate("saveProject", read()) });
+}
+
+function meetingDialog(meeting = {}) {
+  let read;
+  showDialog(meeting.id ? "Edit meeting" : "New meeting", (body) => {
+    const fields = {
+      title: field(body, "Meeting title", { value: meeting.title, required: true }),
+      date: field(body, "Date", { type: "date", value: meeting.date || localDate(), required: true }),
+      time: field(body, "Time (optional)", { value: meeting.time }),
+      projectId: field(body, "Project (optional)", { options: [["", "No project"], ...projectOptions()], value: meeting.projectId }),
+      url: field(body, "Meeting link (optional)", { value: meeting.url, max: 2_000 }),
+      notes: field(body, "Notes (optional)", { type: "textarea", value: meeting.notes, max: 4_000 }),
+    };
+    read = () => ({ id: meeting.id, ...readFields(fields), date: fields.date.value, projectId: fields.projectId.value,
+      url: fields.url.value, notes: fields.notes.value });
+  }, { submit: async () => {
+    const details = read();
+    if (details.url && !safeWebUrl(details.url.trim())) throw new Error("Use an HTTP or HTTPS address for the meeting link.");
+    await mutate("saveMeeting", details);
+  }});
 }
 
 function manageProjects() {

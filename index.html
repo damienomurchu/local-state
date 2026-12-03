@@ -76,6 +76,22 @@
           </div>
           <textarea id="scratch-pad" aria-labelledby="notes-heading" maxlength="50000" placeholder="Keep temporary notes here…"></textarea>
         </section>
+
+        <aside class="meetings-rail is-collapsed" id="meetings-rail" aria-labelledby="meetings-heading">
+          <button class="meetings-collapsed-toggle" id="toggle-meetings" type="button" aria-label="Expand meetings">
+            <span aria-hidden="true">▦</span><span>Meetings</span>
+          </button>
+          <div class="meetings-content">
+            <div class="panel-heading">
+              <h2 id="meetings-heading">Meetings</h2>
+              <div class="actions">
+                <button class="icon-button" id="add-meeting" type="button" aria-label="Add meeting">+</button>
+                <button class="icon-button" id="collapse-meetings" type="button" aria-label="Collapse meetings">‹</button>
+              </div>
+            </div>
+            <div id="meetings-list"></div>
+          </div>
+        </aside>
       </div>
 
       <section class="panel" id="workspace" aria-labelledby="workspace-heading" hidden></section>

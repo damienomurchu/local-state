@@ -87,9 +87,11 @@ kbd { font-family: inherit; font-size: .85em; margin-left: 4px; }
 #objective-content .record-title { font-size: 17px; }
 .timer-display { font-weight: 750; font-size: 24px; font-variant-numeric: tabular-nums; letter-spacing: -.025em; }
 
-.dashboard { display: grid; grid-template-columns: minmax(210px, .75fr) minmax(0, 1.65fr) minmax(190px, .7fr); gap: 14px; flex: 1; }
+.dashboard { display: grid; grid-template-columns: minmax(210px, .75fr) minmax(0, 1.65fr) minmax(190px, .7fr) 44px; gap: 14px; flex: 1; }
 .awareness { display: grid; align-content: start; gap: 14px; min-width: 0; }
-.dashboard.is-expanded { grid-template-columns: minmax(0, 1fr) minmax(190px, .3fr); }
+.dashboard.meetings-open { grid-template-columns: minmax(210px, .75fr) minmax(0, 1.65fr) minmax(190px, .7fr) 290px; }
+.dashboard.is-expanded { grid-template-columns: minmax(0, 1fr) minmax(190px, .3fr) 44px; }
+.dashboard.is-expanded.meetings-open { grid-template-columns: minmax(0, 1fr) minmax(190px, .3fr) 290px; }
 .dashboard.is-expanded .awareness { display: none; }
 #commitments-panel h3, #workspace h3, .detail-block h3 { margin-top: 12px; color: var(--muted); }
 .muted, .empty-state { color: var(--muted); }
@@ -116,6 +118,18 @@ textarea, .field input, .field select {
 }
 textarea { min-height: 75px; resize: vertical; line-height: 1.5; }
 .notes-panel textarea { min-height: 190px; flex: 1 0 auto; resize: none; }
+.meetings-rail { min-width: 0; min-height: 0; height: 100%; overflow: hidden; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
+.meetings-collapsed-toggle { width: 100%; height: 100%; min-height: 240px; display: flex; align-items: center; justify-content: center; gap: 10px; border: 0; background: transparent; color: var(--muted); }
+.meetings-collapsed-toggle:hover { color: var(--accent); background: var(--accent-soft); }
+.meetings-collapsed-toggle span:last-child { writing-mode: vertical-rl; text-orientation: mixed; font-weight: 650; letter-spacing: .04em; }
+.meetings-rail.is-collapsed .meetings-content { display: none; }
+.meetings-rail.is-expanded .meetings-collapsed-toggle { display: none; }
+.meetings-content { display: flex; flex-direction: column; height: 100%; padding: 14px; }
+.meetings-content .panel-heading { flex: 0 0 auto; }
+#meetings-list { min-height: 0; overflow: auto; }
+.meeting-row { padding: 6px 0; border-top: 1px solid var(--line); }
+.meeting-row .record-button { padding-inline: 0; }
+.meeting-project { display: block; padding: 0 8px 4px; font-size: 12px; }
 .prose { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; }
 .workspace-body, .detail-block { display: grid; gap: 6px; }
 .references { margin: 5px 0; padding-left: 22px; }
@@ -142,12 +156,20 @@ fieldset { min-width: 0; margin: 0; border: 1px solid var(--line); border-radius
 .notice.is-error { border-color: var(--danger); }
 
 @media (max-width: 1050px) {
-  .dashboard { grid-template-columns: minmax(190px, .55fr) minmax(0, 1fr); }
+  .dashboard { grid-template-columns: minmax(190px, .55fr) minmax(0, 1fr) 44px; }
+  .dashboard.meetings-open { grid-template-columns: minmax(190px, .55fr) minmax(0, 1fr) 260px; }
   .notes-panel { grid-column: 1 / -1; }
-  .dashboard.is-expanded { grid-template-columns: minmax(0, 1fr); }
+  .dashboard.is-expanded { grid-template-columns: minmax(0, 1fr) 44px; }
+  .dashboard.is-expanded.meetings-open { grid-template-columns: minmax(0, 1fr) 260px; }
 }
 @media (max-width: 670px) {
   .dashboard { grid-template-columns: minmax(0, 1fr); }
+  .dashboard.meetings-open { grid-template-columns: minmax(0, 1fr); }
+  .meetings-rail { min-height: 44px; height: 44px; }
+  .meetings-rail.is-expanded { height: auto; min-height: 300px; }
+  .meetings-collapsed-toggle { min-height: 42px; height: 42px; flex-direction: row; }
+  .meetings-collapsed-toggle span:last-child { writing-mode: horizontal-tb; }
+  .meetings-content { min-height: 300px; }
   .reference-row { grid-template-columns: minmax(0, 1fr); justify-items: start; }
   .topbar-actions { justify-content: flex-start; }
 }

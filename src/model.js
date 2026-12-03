@@ -1,4 +1,4 @@
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 export const BACKUP_BYTES = 64_000_000;
 export const BUCKETS = {
   today: "Today", tomorrow: "Tomorrow", week: "This week",
@@ -8,7 +8,7 @@ export const BUCKETS = {
 export function createDefaultState() {
   return {
     schemaVersion: SCHEMA_VERSION, projects: [], tasks: [], dependencies: [],
-    sessions: [], checkpoints: [], events: [], scratchPad: "",
+    sessions: [], checkpoints: [], events: [], meetings: [], scratchPad: "",
   };
 }
 
@@ -123,6 +123,9 @@ const checkpointFields = {
   id, taskId: id, sessionId: id, review: integer, at: timestamp,
   progress: notes, nextAction: notes, context: notes, reason: notes,
 };
+const meetingFields = {
+  id, title, date, time: text(20), notes, url: nullable(link), projectId: nullable(id), createdAt: timestamp, updatedAt: timestamp,
+};
 const eventPayload = (value, name) => {
   const encoded = text(2_000_000, true)(value, name);
   let parsed;
@@ -167,7 +170,7 @@ export function validateState(value) {
     schemaVersion: oneOf(SCHEMA_VERSION), projects: collection(1_000, projectFields),
     tasks: collection(10_000, taskFields), dependencies: collection(10_000, dependencyFields),
     sessions: collection(100_000, sessionFields), checkpoints: collection(100_000, checkpointFields),
-    events: collection(200_000, eventFields), scratchPad: text(50_000),
+    events: collection(200_000, eventFields), meetings: collection(10_000, meetingFields), scratchPad: text(50_000),
   }, "state");
   const collections = [state.projects, state.tasks, state.dependencies, state.sessions, state.checkpoints, state.events];
   for (const items of collections) {
@@ -177,9 +180,13 @@ export function validateState(value) {
   const tasks = new Map(state.tasks.map((task) => [task.id, task]));
   const dependencies = new Map(state.dependencies.map((dependency) => [dependency.id, dependency]));
   const sessions = new Map(state.sessions.map((session) => [session.id, session]));
+  const projectIds = new Set(state.projects.map((project) => project.id));
   for (const task of state.tasks) {
     if (!projects.has(task.projectId) || (task.type === "follow-up" && !task.date) ||
         (task.reviewDependencyId && (task.type !== "follow-up" || !dependencies.has(task.reviewDependencyId)))) invalid("task relationships");
+  }
+  for (const meeting of state.meetings) {
+    if (meeting.projectId && !projectIds.has(meeting.projectId)) invalid("meeting project relationship");
   }
   const blocked = new Set();
   for (const dependency of state.dependencies) {
@@ -210,6 +217,11 @@ export function validateState(value) {
   return state;
 }
 
+export function migrateState(value) {
+  if (value?.schemaVersion !== 2) return value;
+  return { ...value, schemaVersion: SCHEMA_VERSION, meetings: [] };
+}
+
 function encodeBackup(state) {
   const raw = JSON.stringify({ product: "local-state", formatVersion: 2, exportedAt: new Date().toISOString(), state });
   if (new TextEncoder().encode(raw).byteLength > BACKUP_BYTES) invalid("backup size");
@@ -232,7 +244,8 @@ export function parseBackup(raw) {
   let value;
   try { value = JSON.parse(raw); } catch { throw new Error("Backup is not valid JSON."); }
   return record(value, {
-    product: oneOf("local-state"), formatVersion: oneOf(2), exportedAt: timestamp, state: validateState,
+    product: oneOf("local-state"), formatVersion: oneOf(2), exportedAt: timestamp,
+    state: (value, name) => validateState(migrateState(value), name),
   }, "backup").state;
 }
 

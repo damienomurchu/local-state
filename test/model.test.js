@@ -228,3 +228,18 @@ test("Projects and project links preserve their manually reordered order", () =>
   assert.equal(f.state.projects.find(({ id }) => id === one.id).name, "One");
   assert.equal(f.state.projects.find(({ id }) => id === two.id).name, "Two");
 });
+
+test("Meetings are persisted as lightweight local references and migrate older state", () => {
+  const f = fixture();
+  f.run("saveMeeting", {
+    title: "Planning", date: "2026-12-03", time: "10:30", notes: "Review the next milestone",
+    url: "https://meet.example/planning", projectId: f.state.projects[0].id,
+  });
+  const restored = parseBackup(createBackup(f.state));
+  assert.equal(restored.meetings[0].title, "Planning");
+  assert.equal(restored.meetings[0].projectId, f.state.projects[0].id);
+  const old = structuredClone(f.state);
+  delete old.meetings;
+  old.schemaVersion = 2;
+  assert.equal(decodeStoredState(old).meetings.length, 0);
+});

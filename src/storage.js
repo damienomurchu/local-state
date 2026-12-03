@@ -1,4 +1,4 @@
-import { createDefaultState, prepareStateForSave, validateState } from "./model.js";
+import { createDefaultState, migrateState, prepareStateForSave, validateState } from "./model.js";
 
 // Retained so existing installations keep their local data after the product rename.
 const DATABASE = "daybook";
@@ -27,7 +27,7 @@ export async function loadState() {
 export function decodeStoredState(value) {
   // The redesign intentionally starts fresh when opening the old baseline state.
   if (value === undefined || value?.schemaVersion === 1) return createDefaultState();
-  return validateState(value);
+  return validateState(migrateState(value));
 }
 
 export async function saveState(state) {

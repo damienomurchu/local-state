@@ -134,6 +134,22 @@ export function execute(state, command, input = {}, at = new Date(), makeId = ()
       project.updatedAt = now;
       break;
     }
+    case "saveMeeting": {
+      const existing = input.id ? requireRecord(state.meetings, input.id) : null;
+      if (input.projectId) requireRecord(state.projects, input.projectId);
+      const fields = {
+        title: input.title.trim(), date: input.date, time: input.time.trim(), notes: input.notes.trim(),
+        url: input.url?.trim() || null, projectId: input.projectId || null,
+      };
+      if (existing) Object.assign(existing, fields, { updatedAt: now });
+      else state.meetings.push({ id: makeId(), ...fields, createdAt: now, updatedAt: now });
+      break;
+    }
+    case "deleteMeeting": {
+      const meeting = requireRecord(state.meetings, input.id);
+      state.meetings.splice(state.meetings.indexOf(meeting), 1);
+      break;
+    }
     case "saveTask": {
       const project = requireRecord(state.projects, input.projectId);
       requireCondition(!project.archived || task?.projectId === project.id, "Choose an active project.");
