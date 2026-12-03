@@ -31,8 +31,8 @@ Local State is a personal operational control plane, not a replacement for Jira,
 | D02 | Remove separate Priorities panel; order tasks by priority. | AGREED |
 | D03 | Current Objective includes timer, Checkpoint, Suspend and Done. | AGREED |
 | D04 | Started/interrupted/suspended tasks show a visible `Suspended` label in task lists. | AGREED |
-| D05 | Inbox contains untriaged tasks; Waiting On remains a separate dashboard view of active blockers. | AGREED |
-| D06 | Inbox represents untriaged tasks, not a separate entity or all tasks assigned externally. | AGREED |
+| D05 | Inbox contains unclassified captures and existing untriaged tasks; Waiting On remains a separate dashboard view of active blockers. | AGREED |
+| D06 | Inbox holds minimal text captures awaiting classification, plus existing untriaged tasks. | AGREED |
 | D07 | Waiting On represents items blocking tasks. | AGREED |
 | D08 | Every task belongs to a project. | AGREED |
 | D09 | Clicking a project opens all its uncompleted tasks and necessary project context, including named clickable hyperlinks. | AGREED |
@@ -167,7 +167,7 @@ Show latest checkpoint by default; history can be progressively disclosed. Resum
 └───────────────────────────────────────────────────────────┘
 ```
 
-Inbox contains unprocessed work, including self-captured tasks if desired. Acceptance moves the same record out of the intake view; no duplicate. Untriaged is distinct from consciously accepted but unscheduled. Accept/schedule first, then Start from the task list. Dismiss should not masquerade as completion (DEFAULT). Follow-up tasks must be scheduled on creation; never accept an unscheduled follow-up.
+Add and ⌘K open text-only capture; Enter saves and clears the field for another item, and Done or Escape closes it. Triage converts a capture atomically to a task, follow-up, dependency, or project, or dismisses it. Existing untriaged tasks retain their identity when accepted. Untriaged is distinct from consciously accepted but unscheduled. Accept/schedule first, then Start from the task list. Dismiss should not masquerade as completion (DEFAULT). Follow-up tasks must be scheduled on creation; never accept an unscheduled follow-up.
 
 ### 3.6 Waiting On — dependency detail
 
@@ -286,7 +286,7 @@ Avoid a monolithic enum that combines these dimensions. Prefer derived execution
 
 ### 5.1 Intake and scheduling
 
-Capture via existing or new keyboard shortcut. Require title and project. A default General/Operations project is a proposed convenience, not an agreed requirement; make it explicit rather than creating null project associations. A standard task can enter intake untriaged or be directly scheduled/accepted. Triage accepts, schedules, consciously defers without a date, or dismisses. Start is available after acceptance from a task list and must enforce project/availability/session invariants. Use the same task ID throughout.
+Capture text using Add or the keyboard shortcut without requiring a project. Triage creates the chosen record with its required fields; a task requires a project and may be scheduled or left unscheduled. Existing untriaged tasks retain their IDs on acceptance. Start is available from a task list and must enforce project, availability and session invariants.
 
 Preserve familiar scheduling labels: Today, Tomorrow, This week, Next week, Unscheduled. Derive non-overlapping buckets from the scheduled local date. Changing buckets means editing the date. After the scheduled local day ends, an outstanding standard task returns to Unscheduled. An incomplete follow-up keeps its scheduled date and surfaces as Overdue in Today. Blocked entries remain visible with their labels. Retain the distinction between intended work date and an external due date. Use local calendar date rather than UTC date for bucket membership. Future work beyond Next week must remain discoverable (e.g. later view or full task view); exact treatment is not settled.
 
@@ -441,8 +441,8 @@ Task activity — Runner architecture decision
 | ID | Scenario | Expected result |
 |---|---|---|
 | A01 | Create standard task via keyboard | Task has valid project; no permanent capture bar needed |
-| A02 | Capture untriaged, accept without date | Same ID moves from Inbox to Unscheduled |
-| A03 | Schedule untriaged task Today | Same ID moves to Today, absent from Inbox |
+| A02 | Accept an existing untriaged task without date | Same ID moves from Inbox to Unscheduled |
+| A03 | Schedule an existing untriaged task Today | Same ID moves to Today, absent from Inbox |
 | A04 | Reorder tasks | Order persists across reload; no separate priorities panel/state |
 | A05 | Start lower-priority actionable task | Objective shows selected task without reordering backlog |
 | A06 | Checkpoint active task | Context persisted; timer continues; objective unchanged |
@@ -485,12 +485,12 @@ Task activity — Runner architecture decision
 
 ## 11. Implemented defaults and remaining options
 
-- Capture uses in-app `⌘K` or **Add**. Task capture requires an explicit project, preselected when capture starts from a project workspace. Dialogs save with `⌘Enter` and cancel with `Escape`.
+- Capture uses in-app `⌘K` or **Add** and needs only text. Triage requires the fields appropriate to the chosen type. A project workspace also permits direct task creation with its project preselected. Dialogs save with `⌘Enter` and cancel with `Escape`.
 - Scheduling uses local dates, Monday–Sunday week boundaries, and a **Later** queue for dates beyond Next week. Tomorrow takes precedence over week grouping. A move to a different bucket appends to that queue.
 - Tasks use keyboard-accessible move buttons and a cross-bucket **Suspended** view. Drag-and-drop, rank numbers, and project last-touched metadata remain optional.
 - Dependencies can span projects and block multiple tasks. Completed, dismissed, and archived tasks and resolved or inactive dependencies are accessible from **Settings**. A project can be archived once its outstanding tasks are moved, completed, or archived.
 - Repeat reviews start a new execution cycle and keep lifetime effort. Task details expose the latest checkpoint and a **Correct session time** control for closed sessions. A full history timeline remains deferred.
-- Backup and workspace schemas are version 2. Legacy local state opens as an empty workspace, and version 1 backup imports are rejected. The [README](../README.md#backups-and-activity) documents both exports.
+- Backup and workspace schemas are version 3. Version 2 data and backups migrate; version 1 local state opens as an empty workspace, and version 1 backup imports are rejected. The [README](../README.md#backups-and-activity) documents both exports.
 
 ## 12. Verification status
 
@@ -499,3 +499,9 @@ The release checks include nine automated tests covering domain transitions, dat
 The acceptance table describes expected behavior. The smoke checks did not cover every browser scenario. A forced browser crash, narrow-viewport walkthrough, and installed-app launch and update testing were outside that run.
 
 **North star:** Build the smallest system that lets the operator put work down completely and pick it back up precisely.
+
+### Inbox capture acceptance
+
+- **A43** Capture text using Add or ⌘K without a project; Enter saves and permits another capture. The item survives reload and backup restore.
+- **A44** Triage a capture into a task, follow-up, dependency or project; required destination fields are validated and the Inbox item is removed only when creation commits. Dismiss removes a capture without completing a task.
+- **A45** Version 2 workspaces and backups migrate without data loss; unsupported backups leave the current workspace intact.

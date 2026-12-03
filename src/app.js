@@ -24,6 +24,7 @@ let scratchTimer;
 let scratchRevision = 0;
 let savedRevision = 0;
 let submitDialog;
+let keepDialogOpen = false;
 let dialogReturnFocus;
 
 boot().catch((error) => notice(error.message, true));
@@ -116,7 +117,7 @@ function bindEvents() {
     formError.hidden = true;
     try {
       await submitDialog();
-      dialog.close();
+      if (!keepDialogOpen) dialog.close();
     } catch (error) {
       formError.textContent = error.message;
       formError.hidden = false;
@@ -272,8 +273,10 @@ function renderDashboard() {
   const projects = state.projects.filter((project) => !project.archived);
   listInto($("#projects-list"), projects,
     (project) => rowButton(project.name, "", () => showWorkspace(project.id), `project-${project.id}`), "No projects yet.");
-  listInto($("#intake-list"), state.tasks.filter((task) => outstanding(task) && task.triage === "untriaged"),
-    (task) => rowButton(task.title, projectName(task.projectId), () => taskDetail(task.id), `intake-${task.id}`), "Inbox is clear.");
+  const legacy = state.tasks.filter((task) => outstanding(task) && task.triage === "untriaged");
+  listInto($("#intake-list"), [...state.inbox, ...legacy],
+    (item) => item.projectId ? rowButton(item.title, projectName(item.projectId), () => taskDetail(item.id), `intake-${item.id}`)
+      : rowButton(item.title, "", () => triageInbox(item.id), `inbox-${item.id}`), "Inbox is clear.");
   listInto($("#dependency-list"), state.dependencies.filter((dependency) => !dependency.resolvedAt && affected(dependency).length),
     (dependency) => rowButton(dependency.title, blockerSummary(dependency), () => dependencyDetail(dependency.id),
       `dependency-${dependency.id}`), "Nothing blocking work.");
@@ -354,6 +357,7 @@ function renderWorkspace(project) {
   heading.tabIndex = -1;
   const header = element("div", "", "panel-heading");
   header.append(button("‹ Dashboard", () => showWorkspace(null)), heading,
+    button("Add task", () => directTask(project.id), { key: "add-project-task" }),
     button("Edit project", () => projectDialog(project), { key: "edit-project" }));
   const body = element("div", "", "workspace-body");
   if (project.context) body.append(element("p", project.context, "prose"));
@@ -422,7 +426,7 @@ function displayDate(date) {
   return new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" }).format(new Date(`${date}T12:00:00`));
 }
 
-function showDialog(title, build, { label = "Save", submit, headerAction } = {}) {
+function showDialog(title, build, { label = "Save", submit, headerAction, keepOpen = false } = {}) {
   if (form.dataset.saving) return;
   if (!dialog.open) dialogReturnFocus = document.activeElement;
   $("#dialog-heading").textContent = title;
@@ -431,10 +435,11 @@ function showDialog(title, build, { label = "Save", submit, headerAction } = {})
   formContent.replaceChildren();
   formActions.replaceChildren();
   submitDialog = null;
+  keepDialogOpen = keepOpen;
   build(formContent);
   if (submit) {
     submitDialog = submit;
-    formActions.append(button("Cancel", closeDialog));
+    formActions.append(button(keepOpen ? "Done" : "Cancel", closeDialog));
     const save = element("button", label, "button primary");
     save.type = "submit";
     formActions.append(save);
@@ -509,27 +514,48 @@ function projectOptions(id = null) {
 }
 
 function capture() {
-  let kind;
-  let read;
-  showDialog("Add item", (body) => {
-    kind = field(body, "Type", { options: [
-      ["standard", "Task"], ["follow-up", "Follow-up"], ["dependency", "Blocking dependency"], ["project", "Project"],
-    ], value: "standard" });
+  let title;
+  showDialog("Add to Inbox", (body) => {
+    title = field(body, "What’s on your mind?", { required: true });
+  }, {
+    label: "Add", keepOpen: true,
+    submit: async () => {
+      await mutate("captureInbox", { title: title.value });
+      title.value = "";
+      title.focus();
+      notice("Added to Inbox.");
+    },
+  });
+}
+
+function triageInbox(id) {
+  const item = state.inbox.find((entry) => entry.id === id);
+  let kind, read;
+  showDialog("Triage Inbox item", (body) => {
+    kind = field(body, "Make this a", { options: [
+      ["task", "Task"], ["followup", "Follow-up"], ["dependency", "Waiting On"], ["project", "Project"],
+    ] });
     const fields = element("div", "", "form-content");
     body.append(fields);
     function rebuild() {
       fields.replaceChildren();
-      if (kind.value === "project") read = projectFields(fields);
-      else if (kind.value === "dependency") read = dependencyFields(fields);
-      else read = taskFields(fields, { projectId: workspaceId, type: kind.value });
+      if (kind.value === "project") read = projectFields(fields, { name: item.title });
+      else if (kind.value === "dependency") read = dependencyFields(fields, { title: item.title });
+      else read = taskFields(fields, { title: item.title, type: kind.value === "followup" ? "follow-up" : "standard" }, false);
     }
     rebuild();
-    fields.querySelector("input")?.setAttribute("data-initial-focus", "");
     kind.onchange = rebuild;
+    body.append(button("Dismiss item", () => confirmAction("Dismiss Inbox item", item.title, "Dismiss", "dismissInbox", { id })));
   }, {
     label: "Create",
-    submit: () => mutate({ project: "saveProject", dependency: "saveDependency" }[kind.value] ?? "saveTask", read()),
+    submit: () => mutate("triageInbox", { id, kind: kind.value, fields: read() }),
   });
+}
+
+function directTask(projectId) {
+  let read;
+  showDialog("New task", (body) => { read = taskFields(body, { projectId, type: "standard" }, false); },
+    { label: "Create", submit: () => mutate("saveTask", read()) });
 }
 
 function projectFields(parent, project = {}) {
@@ -584,7 +610,7 @@ function manageProjects() {
   }, { headerAction: newProject });
 }
 
-function taskFields(parent, task) {
+function taskFields(parent, task, allowIntake = true) {
   const title = field(parent, "Task title", { value: task.title, required: true });
   const projectId = field(parent, "Project", {
     options: projectOptions(task.projectId), value: task.projectId, required: true,
@@ -592,7 +618,7 @@ function taskFields(parent, task) {
   const type = task.id ? field(parent, "Type", {
     options: [["standard", "Task"], ["follow-up", "Follow-up"]], value: task.type,
   }) : null;
-  const triage = task.id ? null : field(parent, "Intake", {
+  const triage = task.id || !allowIntake ? null : field(parent, "Intake", {
     options: [["accepted", "Accept into Tasks"], ["untriaged", "Inbox (untriaged)"]], value: "accepted",
   });
   const date = field(parent, "Scheduled date", { type: "date", value: task.date });
@@ -606,7 +632,7 @@ function taskFields(parent, task) {
     parent.prepend(button("Create a project first", () => projectDialog(), { kind: "text-button" }));
   }
   return () => ({
-    id: task.id, title: title.value, projectId: projectId.value, type: kind(), triage: triage?.value,
+    id: task.id, title: title.value, projectId: projectId.value, type: kind(), triage: triage?.value ?? "accepted",
     date: date.value || null, dueDate: dueDate.value || null, context: context.value, references: references(),
     reviewDependencyId: kind() === "follow-up" ? task.reviewDependencyId ?? null : null,
   });

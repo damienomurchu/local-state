@@ -228,3 +228,36 @@ test("Projects and project links preserve their manually reordered order", () =>
   assert.equal(f.state.projects.find(({ id }) => id === one.id).name, "One");
   assert.equal(f.state.projects.find(({ id }) => id === two.id).name, "Two");
 });
+
+test("A43–A45: minimal Inbox capture, atomic triage, and version 2 compatibility", () => {
+  const f = fixture();
+  f.run("captureInbox", { title: "  Plan rollout  " });
+  const item = f.state.inbox[0];
+  assert.equal(item.title, "Plan rollout");
+  assert.deepEqual(parseBackup(createBackup(f.state)).inbox, [item]);
+  const fields = { title: item.title, projectId: f.state.projects[0].id, context: "", references: [],
+    type: "follow-up", triage: "accepted", date: null, dueDate: null, reviewDependencyId: null };
+  assert.throws(() => f.run("triageInbox", { id: item.id, kind: "followup", fields }), /scheduled date/u);
+  assert.equal(f.state.inbox.length, 1);
+  f.run("triageInbox", { id: item.id, kind: "followup", fields: { ...fields, date: "2026-12-03" } });
+  assert.equal(f.state.inbox.length, 0);
+  assert.equal(f.state.tasks.at(-1).title, item.title);
+  f.run("captureInbox", { title: "New project" });
+  const projectItem = f.state.inbox[0];
+  f.run("triageInbox", { id: projectItem.id, kind: "project", fields: { name: projectItem.title, context: "", references: [] } });
+  assert.equal(f.state.projects.at(-1).name, "New project");
+  f.run("captureInbox", { title: "Dismiss me" });
+  f.run("dismissInbox", { id: f.state.inbox[0].id });
+  assert.equal(f.state.inbox.length, 0);
+  const old = structuredClone(f.state);
+  old.schemaVersion = 2;
+  delete old.inbox;
+  assert.deepEqual(decodeStoredState(old), f.state);
+  const backup = JSON.parse(createBackup(f.state));
+  backup.formatVersion = 2;
+  backup.state = old;
+  assert.deepEqual(parseBackup(JSON.stringify(backup)), f.state);
+  backup.state.schemaVersion = 99;
+  assert.throws(() => parseBackup(JSON.stringify(backup)), /Invalid/u);
+  assert.equal(f.state.projects.at(-1).name, "New project");
+});

@@ -30,7 +30,7 @@ npm run check
 
 ## Backups and activity
 
-In **Settings**, export a versioned JSON backup or restore a compatible one after confirming replacement. Backup format and workspace schema are both version 2. This redesign opens previous-schema local state as an empty workspace and replaces it on the first successful save. Earlier-format backup files are rejected and leave current data intact. A backup includes the scratchpad, all records, checkpoints, sessions, and journal. The 64 MB limit applies to both saves and restore. Restoring a backup applies the current date’s expiration rules.
+In **Settings**, export a versioned JSON backup or restore a compatible one after confirming replacement. Backup format and workspace schema are version 3. Version 2 workspaces and backups are migrated with their data intact. Version 1 local state opens as an empty workspace, and version 1 backups are rejected without changing current data. A backup includes the scratchpad, all records, checkpoints, sessions, and journal. The 64 MB limit applies to both saves and restore. Restoring a backup applies the current date’s expiration rules.
 
 **Export activity (JSONL)** produces one event per line in ascending sequence order. Each event includes `id`, `sequence`, `taskId`, `projectId` at event time, `type`, `at` in UTC, `correlationId`, `actor`, `version`, and a `payload` with `before` and `after`. The journal lives in the same IndexedDB document as the workspace. Its payload is stored as JSON text and decoded to an object in JSONL. Use the full backup to access task, dependency, and session records. Correcting a session’s duration records a new event and preserves the earlier history. Both exports are unencrypted. Reporting and timeline interfaces remain deferred.
 

@@ -95,6 +95,24 @@ export function execute(state, command, input = {}, at = new Date(), makeId = ()
   }
 
   switch (command) {
+    case "captureInbox": {
+      requireCondition(typeof input.title === "string" && input.title.trim() && input.title.length <= 500, "Enter an item up to 500 characters.");
+      state.inbox.push({ id: makeId(), title: input.title.trim(), createdAt: now });
+      break;
+    }
+    case "dismissInbox": {
+      const item = requireRecord(state.inbox, input.id);
+      state.inbox.splice(state.inbox.indexOf(item), 1);
+      break;
+    }
+    case "triageInbox": {
+      const item = requireRecord(state.inbox, input.id);
+      const commands = { task: "saveTask", followup: "saveTask", dependency: "saveDependency", project: "saveProject" };
+      requireCondition(Object.hasOwn(commands, input.kind), "Choose an item type.");
+      execute(state, commands[input.kind], input.fields, at, makeId);
+      state.inbox.splice(state.inbox.indexOf(item), 1);
+      break;
+    }
     case "saveProject": {
       const existing = input.id ? requireRecord(state.projects, input.id) : null;
       const fields = { name: input.name.trim(), context: input.context.trim(), references: input.references };

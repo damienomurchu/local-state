@@ -1,4 +1,4 @@
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 export const BACKUP_BYTES = 64_000_000;
 export const BUCKETS = {
   today: "Today", tomorrow: "Tomorrow", week: "This week",
@@ -7,7 +7,7 @@ export const BUCKETS = {
 
 export function createDefaultState() {
   return {
-    schemaVersion: SCHEMA_VERSION, projects: [], tasks: [], dependencies: [],
+    schemaVersion: SCHEMA_VERSION, inbox: [], projects: [], tasks: [], dependencies: [],
     sessions: [], checkpoints: [], events: [], scratchPad: "",
   };
 }
@@ -163,13 +163,15 @@ const eventFields = {
 const collection = (max, fields) => list(max, (item, name) => record(item, fields, name));
 
 export function validateState(value) {
+  const legacy = value?.schemaVersion === 2;
   const state = record(value, {
-    schemaVersion: oneOf(SCHEMA_VERSION), projects: collection(1_000, projectFields),
+    schemaVersion: oneOf(legacy ? 2 : SCHEMA_VERSION), ...(legacy ? {} : { inbox: collection(10_000, { id, title, createdAt: timestamp }) }), projects: collection(1_000, projectFields),
     tasks: collection(10_000, taskFields), dependencies: collection(10_000, dependencyFields),
     sessions: collection(100_000, sessionFields), checkpoints: collection(100_000, checkpointFields),
     events: collection(200_000, eventFields), scratchPad: text(50_000),
   }, "state");
-  const collections = [state.projects, state.tasks, state.dependencies, state.sessions, state.checkpoints, state.events];
+  if (legacy) { state.schemaVersion = SCHEMA_VERSION; state.inbox = []; }
+  const collections = [state.inbox, state.projects, state.tasks, state.dependencies, state.sessions, state.checkpoints, state.events];
   for (const items of collections) {
     if (new Set(items.map((item) => item.id)).size !== items.length) invalid("duplicate record identifier");
   }
@@ -211,7 +213,7 @@ export function validateState(value) {
 }
 
 function encodeBackup(state) {
-  const raw = JSON.stringify({ product: "local-state", formatVersion: 2, exportedAt: new Date().toISOString(), state });
+  const raw = JSON.stringify({ product: "local-state", formatVersion: 3, exportedAt: new Date().toISOString(), state });
   if (new TextEncoder().encode(raw).byteLength > BACKUP_BYTES) invalid("backup size");
   return raw;
 }
@@ -232,7 +234,7 @@ export function parseBackup(raw) {
   let value;
   try { value = JSON.parse(raw); } catch { throw new Error("Backup is not valid JSON."); }
   return record(value, {
-    product: oneOf("local-state"), formatVersion: oneOf(2), exportedAt: timestamp, state: validateState,
+    product: oneOf("local-state"), formatVersion: oneOf(2, 3), exportedAt: timestamp, state: validateState,
   }, "backup").state;
 }
 
