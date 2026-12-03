@@ -1,4 +1,4 @@
-const CACHE = "local-state-v8";
+const CACHE = "local-state-v10";
 const ASSETS = ["./", "./index.html", "./styles.css", "./icon.svg", "./manifest.webmanifest", "./src/app.js", "./src/commands.js", "./src/model.js", "./src/storage.js"];
 
 self.addEventListener("install", (event) => {

@@ -85,7 +85,6 @@ function bindEvents() {
   $("#open-settings").onclick = openFromButton(settings);
   $("#manage-projects").onclick = openFromButton(manageProjects);
   $("#toggle-tasks").onclick = toggleTasks;
-  $("#close-dialog").onclick = closeDialog;
   $("#import-data").onchange = importBackup;
 
   scratch.oninput = () => {
@@ -428,10 +427,11 @@ function displayDate(date) {
   return new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" }).format(new Date(`${date}T12:00:00`));
 }
 
-function showDialog(title, build, { label = "Save", submit } = {}) {
+function showDialog(title, build, { label = "Save", submit, headerAction } = {}) {
   if (form.dataset.saving) return;
   if (!dialog.open) dialogReturnFocus = document.activeElement;
   $("#dialog-heading").textContent = title;
+  $("#dialog-header-actions").replaceChildren(headerAction ?? document.createDocumentFragment());
   formError.hidden = true;
   formContent.replaceChildren();
   formActions.replaceChildren();
@@ -445,7 +445,7 @@ function showDialog(title, build, { label = "Save", submit } = {}) {
     formActions.append(save);
   }
   if (!dialog.open) dialog.showModal();
-  (formContent.querySelector("[data-initial-focus]") ?? formContent.querySelector("input, textarea, select, button, a") ?? $("#close-dialog")).focus();
+  (formContent.querySelector("[data-initial-focus]") ?? formContent.querySelector("input, textarea, select, button, a") ?? $("#dialog-header-actions button")).focus();
 }
 
 function field(parent, label, { type = "text", value = "", required = false, max = 500, options } = {}) {
@@ -553,8 +553,9 @@ function projectDialog(project) {
 }
 
 function manageProjects() {
+  const newProject = button("", () => projectDialog(), { kind: "icon-button", accessible: "New project" });
+  newProject.append(element("span", "+", "plus-icon"));
   showDialog("Manage projects", (body) => {
-    body.append(button("New project", () => projectDialog(), { kind: "button primary" }));
     const list = element("div");
     body.append(list);
 
@@ -585,7 +586,7 @@ function manageProjects() {
     }
 
     renderRows();
-  });
+  }, { headerAction: newProject });
 }
 
 function taskFields(parent, task) {
