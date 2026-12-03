@@ -272,7 +272,7 @@ function projectName(id) {
 function renderDashboard() {
   const projects = state.projects.filter((project) => !project.archived);
   listInto($("#projects-list"), projects,
-    (project, index) => projectRow(project, index, projects.length), "No projects yet.");
+    (project) => rowButton(project.name, "", () => showWorkspace(project.id), `project-${project.id}`), "No projects yet.");
   listInto($("#intake-list"), state.tasks.filter((task) => outstanding(task) && task.triage === "untriaged"),
     (task) => rowButton(task.title, projectName(task.projectId), () => taskDetail(task.id), `intake-${task.id}`), "Inbox is clear.");
   const today = localDate();
@@ -284,20 +284,6 @@ function renderDashboard() {
     (dependency) => rowButton(dependency.title, blockerSummary(dependency), () => dependencyDetail(dependency.id),
       `dependency-${dependency.id}`), "Nothing blocking work.");
   renderQueue();
-}
-
-function projectRow(project, index, count) {
-  const row = element("div", "", "management-row project-row");
-  const actions = element("div", "", "actions");
-  for (const [direction, glyph, disabled] of [[-1, "↑", !index], [1, "↓", index === count - 1]]) {
-    actions.append(button(glyph, () => run("reorderProject", { id: project.id, direction }), {
-      kind: "icon-button", key: `project-order-${project.id}-${direction}`,
-      fallback: `project-${project.id}`, disabled,
-      accessible: `Move ${project.name} ${direction < 0 ? "up" : "down"}`,
-    }));
-  }
-  row.append(rowButton(project.name, "", () => showWorkspace(project.id), `project-${project.id}`), actions);
-  return row;
 }
 
 function renderQueue() {
@@ -569,15 +555,36 @@ function projectDialog(project) {
 function manageProjects() {
   showDialog("Manage projects", (body) => {
     body.append(button("New project", () => projectDialog(), { kind: "button primary" }));
-    for (const project of state.projects) {
-      const row = element("div", "", "management-row");
-      row.append(rowButton(project.name, project.archived ? "Archived" : "", () => projectDialog(project)),
-        button(project.archived ? "Restore" : "Archive", () => {
+    const list = element("div");
+    body.append(list);
+
+    function renderRows() {
+      const active = state.projects.filter((project) => !project.archived);
+      list.replaceChildren(...state.projects.map((project) => {
+        const row = element("div", "", "management-row");
+        const actions = element("div", "", "actions");
+        if (!project.archived) {
+          const index = active.findIndex((item) => item.id === project.id);
+          for (const [direction, glyph, disabled] of [[-1, "↑", !index], [1, "↓", index === active.length - 1]]) {
+            actions.append(button(glyph, () => run("reorderProject", { id: project.id, direction })
+              .then(renderRows), {
+                kind: "icon-button", key: `manage-project-order-${project.id}-${direction}`,
+                fallback: `manage-project-${project.id}`, disabled,
+                accessible: `Move ${project.name} ${direction < 0 ? "up" : "down"}`,
+              }));
+          }
+        }
+        actions.append(button(project.archived ? "Restore" : "Archive", () => {
           confirmAction(project.archived ? "Restore project" : "Archive project", project.name,
             "Confirm", "archiveProject", { id: project.id });
         }));
-      body.append(row);
+        row.append(rowButton(project.name, project.archived ? "Archived" : "", () => projectDialog(project),
+          `manage-project-${project.id}`), actions);
+        return row;
+      }));
     }
+
+    renderRows();
   });
 }
 

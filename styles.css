@@ -66,6 +66,15 @@ kbd { font-family: inherit; font-size: .85em; margin-left: 4px; }
 .text-button { border-color: transparent; background: transparent; color: var(--accent); }
 .text-button:hover { text-decoration: underline; }
 .icon-button { padding-inline: 8px; }
+.edit-icon {
+  position: relative; display: inline-block; width: 17px; height: 7px; border: 2px solid currentColor;
+  border-radius: 2px; transform: rotate(-45deg); vertical-align: middle;
+}
+.edit-icon::after {
+  content: ""; position: absolute; width: 0; height: 0; margin: -2px 0 0 -7px;
+  border-top: 3px solid transparent; border-bottom: 3px solid transparent;
+  border-right: 5px solid currentColor; transform: rotate(45deg);
+}
 
 .panel { min-width: 0; background: var(--surface); padding: 14px; border: 1px solid var(--line); border-radius: 10px; }
 .panel-heading { margin-bottom: 10px; }
@@ -95,8 +104,6 @@ kbd { font-family: inherit; font-size: .85em; margin-left: 4px; }
 .tab[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
 .task-row, .management-row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 5px; padding: 6px 0; border-top: 1px solid var(--line); }
 .task-info, .management-row .record-button { flex: 1 1 145px; min-width: 0; }
-.project-row { flex-wrap: nowrap; }
-.project-row .record-button { width: auto; flex: 1 1 auto; }
 .labels { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 6px; padding: 0 8px 4px; }
 .badge { padding: 2px 6px; border-radius: 5px; background: var(--surface-strong); }
 .badge.active { color: var(--accent); background: var(--accent-soft); }
